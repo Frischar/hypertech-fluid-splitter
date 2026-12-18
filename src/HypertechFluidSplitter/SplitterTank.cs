@@ -169,13 +169,53 @@ namespace HypertechFluidSplitter
             return true;
         }
 
+        // O(1) zero-allocation capacity check for frequent item-target hover queries.
+        public static bool HasFreeCapacityFast(GameItem machine)
+        {
+            if (machine == null) return false;
+            int upgrades = Math.Max(0, machine.GetTagReadonly(Ids.TAG_UPGRADES_INT).GetInt());
+            long cap = Ids.BASE_CAPACITY_UL + (long)upgrades * Ids.UPGRADE_STEP_UL;
+            if (machine.IsTag(Ids.TAG_STORED_UL_LONG))
+            {
+                long stored = Math.Max(0L, machine.GetTagReadonly(Ids.TAG_STORED_UL_LONG).GetLong());
+                return stored < cap;
+            }
+            string raw = machine.GetTagReadonly(Ids.TAG_LAYERS_STR).GetString();
+            if (string.IsNullOrEmpty(raw)) return cap > 0L;
+            long sum = SumRawLayersNoAlloc(raw);
+            return sum < cap;
+        }
+
+        private static long SumRawLayersNoAlloc(string raw)
+        {
+            long sum = 0L;
+            int i = 0;
+            int len = raw.Length;
+            while (i < len)
+            {
+                int colon = raw.IndexOf(':', i);
+                if (colon < 0) break;
+                int semi = raw.IndexOf(';', colon + 1);
+                if (semi < 0) semi = len;
+                long val = 0L;
+                for (int p = colon + 1; p < semi; p++)
+                {
+                    char c = raw[p];
+                    if (c < '0' || c > '9') { val = 0L; break; }
+                    val = val * 10L + (c - '0');
+                }
+                if (val > 0L) sum += val;
+                i = semi + 1;
+            }
+            return sum;
+        }
+
         // ---------- Persistence via GameItem TagState ----------
 
         public static SplitterTank LoadFrom(GameItem machine)
         {
             var tank = new SplitterTank();
             if (machine == null) return tank;
-            machine.SyncModifiedState();
 
             tank.UpgradeCount = Math.Max(0, machine.GetTagReadonly(Ids.TAG_UPGRADES_INT).GetInt());
             tank.SolventUnits = Math.Max(0L, machine.GetTagReadonly(Ids.TAG_SOLVENT_UNITS_LONG).GetLong());
@@ -228,11 +268,13 @@ namespace HypertechFluidSplitter
                 sb.Append(Layers[i].AmountUl.ToString(CultureInfo.InvariantCulture));
             }
             string serialized = sb.ToString();
+            long totalStored = TotalStoredUl;
             int upgrades = Math.Max(0, UpgradeCount);
             long solvent = Math.Max(0L, SolventUnits);
             string recipe = SelectedRecipeId ?? "";
 
             machine.ModifyTag(Ids.TAG_LAYERS_STR, s => s.Enable().SetString(serialized), skipValidate: true);
+            machine.ModifyTag(Ids.TAG_STORED_UL_LONG, s => s.Enable().SetLong(totalStored), skipValidate: true);
             machine.ModifyTag(Ids.TAG_UPGRADES_INT, s => s.Enable().SetInt(upgrades), skipValidate: true);
             machine.ModifyTag(Ids.TAG_SOLVENT_UNITS_LONG, s => s.Enable().SetLong(solvent), skipValidate: true);
             machine.ModifyTag(Ids.TAG_RECIPE_STR, s => s.Enable().SetString(recipe), skipValidate: true);

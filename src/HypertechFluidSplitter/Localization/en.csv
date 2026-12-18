@@ -1,79 +1,74 @@
 # Line format: key,text
 hypertech_fluid_splitter_name,Hypertech Fluid Splitter
-hypertech_fluid_splitter_desc,A hypertech phase-separating tank. Mixtures poured inside automatically stratify by component without reacting. Click any layer to move it to the bottom for precise export or in-tank synthesis.
-hypertech_fluid_splitter_flavor,Black-market chemists treat it like a multi-currency account: deposits are free; withdrawals and conversions carry the fee.
+hypertech_fluid_splitter_desc,A hypertech phase-separating tank. Poured mixtures stratify by component without reacting.
 universal_solvent_name,Universal Solvent
-universal_solvent_desc,Critical-tier hypertech phase medium (1000 mL). Pour directly into a Hypertech Fluid Splitter to power exports and in-tank synthesis.
-universal_solvent_flavor,One bottle processes a hundred liters—and guarantees an immediate Security arrest team if spotted.
+universal_solvent_desc,Critical-grade hypertech phase medium (1000 mL).
 
 recipe_dream_cap_alc_name,Dream Cap Alcohol Extraction
-recipe_dream_cap_alc_desc,Dream Cap Mush + Alcohol catalyst (5:1 full, kept) -> 50% Dream Cap Extract + 50% Plant Matter
+recipe_dream_cap_alc_desc,Dream Cap Mush + Alcohol(5:1, kept)\n-> 50% Dream Cap Extract + 50% Plant Matter
 recipe_nightmare_cap_alc_name,Nightmare Cap Alcohol Extraction
-recipe_nightmare_cap_alc_desc,Nightmare Cap Mush + Alcohol catalyst (5:1 full, kept) -> 50% Nightmare Extract + 50% Plant Matter
+recipe_nightmare_cap_alc_desc,Nightmare Mush + Alcohol(5:1, kept)\n-> 50% Nightmare Extract + 50% Plant Matter
 recipe_coffee_alc_name,Coffee Alcohol Extraction
-recipe_coffee_alc_desc,Coffee Mush + Alcohol catalyst (5:1 full, kept) -> 75% Caffeine + 25% Plant Matter
+recipe_coffee_alc_desc,Coffee Mush + Alcohol(5:1, kept)\n-> 75% Caffeine + 25% Plant Matter
 recipe_coffee_water_name,Coffee Water Extraction
-recipe_coffee_water_desc,Coffee Mush + Water catalyst (5:1 full, kept) -> 12.5% Caffeine + 87.5% Plant Matter
+recipe_coffee_water_desc,Coffee Mush + Water(5:1, kept)\n-> 12.5% Caffeine + 87.5% Plant Matter
 recipe_nomore_name,Nomore Synthesis
-recipe_nomore_desc,1 Dream Cap Extract + 1 Reducing Agent + Lipobond catalyst (kept) -> 0.6 Nomore + 0.4 Debris
+recipe_nomore_desc,1 Dream Cap Ext. + 1 Reducing + Lipobond(kept)\n-> 0.6 Nomore + 0.4 Debris
 recipe_fanta_name,Fanta Synthesis
-recipe_fanta_desc,1 N-Methylol Base + 0.75 Reducing Agent -> 0.1 Fanta
+recipe_fanta_desc,1 N-Methylol + 0.75 Reducing Agent\n-> 0.1 Fanta
 
-tank_bottom_prefix,"[BTM] "
-tank_empty,Empty Tank
-tank_tip_title_bottom,[Bottom - Export Ready] {0}
+tank_empty,Empty
+tank_tip_title_bottom,[Bottom] {0}
 tank_tip_title_layer,Layer #{0}: {1}
-tank_tip_vol,Volume: {0} ({1}% of stored)
-tank_tip_cap_share,{0}% of total capacity
-tank_tip_hint_bottom,At bottom layer. Press Export to drain into output container.
-tank_tip_hint_click,Click to move this layer to the bottom (will not auto-drain).
+tank_tip_vol,{0} ({1}%)
+tank_tip_cap_share,{0}% of capacity
+tank_tip_hint_bottom,Bottom layer. Drop container in Out slot to drain.
+tank_tip_hint_click,Click to move to bottom.
 
-ui_panel_tank,Stratified Tank
-ui_panel_io,Fluid I/O
-ui_panel_recipe,Synthesis
-ui_btn_pour,Pour In
-ui_btn_export,Export Bottom
+ui_tab_tank,Tank
+ui_tab_synth,Synthesis
+ui_slot_in,In
+ui_slot_out,Out
 ui_btn_select_recipe,Select Recipe
 ui_btn_synthesize,Synthesize
 ui_tank_cap_fmt,{0} / {1} ({2}L)
-ui_tank_page_fmt,{0}-{1}/{2}
+ui_tank_range_fmt,{0}-{1} / {2}
+ui_inspect_bottom_fmt,Btm: {0} {1}
+ui_inspect_hover_fmt,#{0} {1} {2}
+ui_inspect_empty,Empty
 ui_solvent_fmt,Solvent: {0}
-ui_in_hint_free,Pour in free (0 kJ)
-ui_in_solvent_ready,Solvent +{0} (Free)
-ui_in_empty,Container empty
-ui_in_liquid_ready,Pour {0} (Free)
+ui_in_auto_idle,Drop to pour\n(0 kJ)
+ui_in_auto_done,Emptied
 ui_out_no_layer,No bottom layer
-ui_out_bottom_fmt,Btm: {0} {1}
-ui_out_need_container,Place output container
-ui_out_container_full,Output container full
-ui_out_plan_fmt,Drain {0} {1}\nSolvent {2}
-ui_out_ready_fmt,Ready ({0} kJ)
+ui_out_auto_idle,Drop to export\n({0} kJ + 1%)
+ui_out_auto_done,Exported\nRemove item
+ui_out_container_full,Container full
 ui_recipe_none,No Recipe
-ui_recipe_pick_hint,Click above to pick a vanilla reaction
 ui_recipe_plan_fmt,Raw {0} -> {1} {2}\nSolvent {3} + {4} kJ
-ui_popup_title,Select In-Tank Recipe
+ui_synth_summary_fmt,Tank: {0} / {1}  |  Solvent: {2}
+ui_popup_title,Select Recipe
 ui_popup_selected_prefix,"[Active] "
-ui_popup_ready_fmt,[Ready] Est. {0} {1}
+ui_popup_ready_fmt,[Ready] {0} {1}
 
-status_no_recipe,Select a recipe first
-status_missing_input,Missing input: {0}
+status_no_recipe,No recipe selected
+status_missing_input,Missing: {0}
 status_missing_catalyst,Missing catalyst: {0}
-status_no_solvent,Out of Universal Solvent
-status_input_too_small,Input volume too small
-status_tank_full,Insufficient tank capacity
-status_no_power,Insufficient power ({0} kJ)
+status_no_solvent,Out of solvent
+status_input_too_small,Input too small
+status_tank_full,Tank full
+status_no_power,Low power ({0} kJ)
 status_low_catalyst,Catalyst {0}:1 (<5:1), yield {1}%
-status_partial_solvent,Solvent covers partial batch
-status_ready_synth,Ready to synthesize
+status_partial_solvent,Partial batch (solvent)
+status_ready_synth,Ready
 
 tip_solvent_remaining,Remaining: {0} / {1}
-tip_solvent_rate,Uses 1 mL per 100 mL raw fluid (100 L per bottle)
+tip_solvent_rate,1 mL per 100 mL raw fluid
 tip_splitter_capacity,Tank: {0} / {1} (Upgrades: {2})
 tip_splitter_solvent,Universal Solvent: {0}
 tip_splitter_bottom,{0} layer(s) | Bottom: {1} {2}
-tip_splitter_empty,Tank is currently empty
-tip_splitter_upgrade_hint,Use Electronic (Hypertech) to expand +200 L each
-tip_splitter_fee_hint,Pouring is free; export or synthesis costs {0} kJ + 1% raw volume solvent
+tip_splitter_empty,Tank empty
+tip_splitter_upgrade_hint,Electronic (Hypertech): +200 L each
+tip_splitter_fee_hint,Export/Synth: {0} kJ + 1% solvent
 
 debug_spawn_splitter,Spawn: Hypertech Fluid Splitter
 debug_spawn_solvent,Spawn: Universal Solvent (1000 mL)

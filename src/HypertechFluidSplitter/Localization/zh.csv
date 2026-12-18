@@ -1,79 +1,74 @@
 # 行格式：键,文本
 hypertech_fluid_splitter_name,超科技液体分流器
-hypertech_fluid_splitter_desc,超科技相分离储罐。倒入的混合液会自动按成分分层封存且互不反应，点选任意液层置底后可精确导出或执行罐内合成。
-hypertech_fluid_splitter_flavor,在黑市化学家眼里，它就是一只多币种液体账户：存进去免费，取出来和换汇才收手续费。
+hypertech_fluid_splitter_desc,超科技相分离储罐。倒入的混合液按成分自动分层封存，互不反应。
 universal_solvent_name,万能溶剂
-universal_solvent_desc,高危超科技相媒介，每瓶 1000 mL。直接倒入超科技液体分流器以驱动导出与罐内合成。
-universal_solvent_flavor,单瓶足矣撬动百升液体——治安部只要见到这只瓶子，就会直接出动逮捕队。
+universal_solvent_desc,高危超科技相媒介（1000 mL）。
 
 recipe_dream_cap_alc_name,梦帽菇醇提
-recipe_dream_cap_alc_desc,梦帽菇浆 + 酒精催化(5:1满效，不耗) -> 50% 梦帽提取物 + 50% 植物残渣
+recipe_dream_cap_alc_desc,梦帽菇浆 + 酒精催化(5:1，不耗)\n-> 50% 梦帽提取物 + 50% 植物残渣
 recipe_nightmare_cap_alc_name,噩梦菇醇提
-recipe_nightmare_cap_alc_desc,噩梦菇浆 + 酒精催化(5:1满效，不耗) -> 50% 噩梦提取物 + 50% 植物残渣
+recipe_nightmare_cap_alc_desc,噩梦菇浆 + 酒精催化(5:1，不耗)\n-> 50% 噩梦提取物 + 50% 植物残渣
 recipe_coffee_alc_name,咖啡豆醇提
-recipe_coffee_alc_desc,咖啡豆浆 + 酒精催化(5:1满效，不耗) -> 75% 咖啡因 + 25% 植物残渣
+recipe_coffee_alc_desc,咖啡豆浆 + 酒精催化(5:1，不耗)\n-> 75% 咖啡因 + 25% 植物残渣
 recipe_coffee_water_name,咖啡豆水提
-recipe_coffee_water_desc,咖啡豆浆 + 水催化(5:1满效，不耗) -> 12.5% 咖啡因 + 87.5% 植物残渣
+recipe_coffee_water_desc,咖啡豆浆 + 水催化(5:1，不耗)\n-> 12.5% 咖啡因 + 87.5% 植物残渣
 recipe_nomore_name,诺莫尔合成
-recipe_nomore_desc,1 梦帽提取物 + 1 还原剂 + 脂键剂催化(不耗) -> 0.6 诺莫尔 + 0.4 残渣
+recipe_nomore_desc,1 梦帽提取物 + 1 还原剂 + 脂键剂(不耗)\n-> 0.6 诺莫尔 + 0.4 残渣
 recipe_fanta_name,芬太合成
-recipe_fanta_desc,1 N-羟甲基碱 + 0.75 还原剂 -> 0.1 芬太原液
+recipe_fanta_desc,1 N-羟甲基碱 + 0.75 还原剂\n-> 0.1 芬太原液
 
-tank_bottom_prefix,"[底] "
 tank_empty,空罐
-tank_tip_title_bottom,[底层·待导出] {0}
+tank_tip_title_bottom,[底层] {0}
 tank_tip_title_layer,第 {0} 层：{1}
-tank_tip_vol,存量：{0}（占罐内液体 {1}%）
+tank_tip_vol,{0}（占 {1}%）
 tank_tip_cap_share,占总容量 {0}%
-tank_tip_hint_bottom,当前位于最底层，按导出按钮流入出口容器
-tank_tip_hint_click,点击将该层移至最底层（不会自动流出）
+tank_tip_hint_bottom,当前底层，放入导出槽自动流出
+tank_tip_hint_click,点击移至底层
 
-ui_panel_tank,分层储罐
-ui_panel_io,进出液口
-ui_panel_recipe,罐内合成
-ui_btn_pour,倒入
-ui_btn_export,导出底层
+ui_tab_tank,储罐
+ui_tab_synth,合成
+ui_slot_in,倒入
+ui_slot_out,导出
 ui_btn_select_recipe,选择配方
 ui_btn_synthesize,执行合成
 ui_tank_cap_fmt,{0} / {1} ({2}层)
-ui_tank_page_fmt,{0}-{1}/{2}
+ui_tank_range_fmt,{0}-{1} / {2}
+ui_inspect_bottom_fmt,底层：{0} {1}
+ui_inspect_hover_fmt,#{0} {1} {2}
+ui_inspect_empty,空罐
 ui_solvent_fmt,万能溶剂：{0}
-ui_in_hint_free,倒入免费 (0 kJ)
-ui_in_solvent_ready,溶剂 +{0} (免费)
-ui_in_empty,容器为空
-ui_in_liquid_ready,可倒入 {0} (免费)
+ui_in_auto_idle,放入自动倒入\n(0 kJ)
+ui_in_auto_done,已清空
 ui_out_no_layer,无底层液体
-ui_out_bottom_fmt,底层：{0} {1}
-ui_out_need_container,请放入接收容器
+ui_out_auto_idle,放入自动导出\n({0} kJ + 1%溶剂)
+ui_out_auto_done,已导出\n请取出容器
 ui_out_container_full,接收容器已满
-ui_out_plan_fmt,导出 {0} {1}\n耗溶剂 {2}
-ui_out_ready_fmt,就绪 (耗 {0} kJ)
 ui_recipe_none,未选配方
-ui_recipe_pick_hint,点击上方选择原版化学配方
-ui_recipe_plan_fmt,耗原料 {0} -> 产 {1} {2}\n耗溶剂 {3} + {4} kJ
-ui_popup_title,选择罐内合成配方
+ui_recipe_plan_fmt,原料 {0} -> {1} {2}\n溶剂 {3} + {4} kJ
+ui_synth_summary_fmt,储罐：{0} / {1}  |  溶剂：{2}
+ui_popup_title,选择配方
 ui_popup_selected_prefix,"[当前] "
-ui_popup_ready_fmt,[可做] 预计产 {0} {1}
+ui_popup_ready_fmt,[可做] {0} {1}
 
-status_no_recipe,请先选择配方
-status_missing_input,缺少原料：{0}
-status_missing_catalyst,缺少催化剂：{0}
-status_no_solvent,万能溶剂耗尽
-status_input_too_small,原料过少无法成产
-status_tank_full,储罐剩余容量不足
-status_no_power,电量不足 (需 {0} kJ)
-status_low_catalyst,催化比 {0}:1 (<5:1)，产率 {1}%
-status_partial_solvent,溶剂仅够部分合成
-status_ready_synth,就绪，点击执行合成
+status_no_recipe,未选配方
+status_missing_input,缺少：{0}
+status_missing_catalyst,缺少催化：{0}
+status_no_solvent,溶剂不足
+status_input_too_small,原料过少
+status_tank_full,储罐已满
+status_no_power,电量不足 ({0} kJ)
+status_low_catalyst,催化 {0}:1 (<5:1)，产率 {1}%
+status_partial_solvent,溶剂仅够部分
+status_ready_synth,就绪
 
 tip_solvent_remaining,余量：{0} / {1}
-tip_solvent_rate,每处理 100 mL 原料耗 1 mL（单瓶可处理 100 L）
-tip_splitter_capacity,储罐：{0} / {1}（已升级 {2} 次）
-tip_splitter_solvent,万能溶剂余量：{0}
-tip_splitter_bottom,共 {0} 层 | 底层：{1} {2}
-tip_splitter_empty,储罐当前为空
-tip_splitter_upgrade_hint,使用「电子元件（超科技）」每次扩容 +200 L
-tip_splitter_fee_hint,倒入免费；导出或合成每次耗 {0} kJ + 1% 原料量溶剂
+tip_solvent_rate,每 100 mL 原料耗 1 mL
+tip_splitter_capacity,储罐：{0} / {1}（升级 {2} 次）
+tip_splitter_solvent,万能溶剂：{0}
+tip_splitter_bottom,{0} 层 | 底层：{1} {2}
+tip_splitter_empty,储罐为空
+tip_splitter_upgrade_hint,电子元件（超科技）扩容 +200 L
+tip_splitter_fee_hint,导出/合成：{0} kJ + 1% 溶剂
 
 debug_spawn_splitter,生成：超科技液体分流器
 debug_spawn_solvent,生成：万能溶剂 (1000 mL)

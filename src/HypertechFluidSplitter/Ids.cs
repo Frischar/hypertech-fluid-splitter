@@ -16,6 +16,7 @@ namespace HypertechFluidSplitter
         public const string TAG_SPLITTER = "HFS_SPLITTER_TAG";
         public const string TAG_SOLVENT = "HFS_UNIVERSAL_SOLVENT_TAG";
         public const string TAG_LAYERS_STR = "HFS_LAYERS_STR";               // Ordered bottom->top: "id:ul;id2:ul2"
+        public const string TAG_STORED_UL_LONG = "HFS_STORED_UL_LONG";       // Cached total stored uL for O(1) hover checks
         public const string TAG_UPGRADES_INT = "HFS_UPGRADES_INT";           // Count of hypertech_electronic upgrades
         public const string TAG_SOLVENT_UNITS_LONG = "HFS_SOLVENT_TENTHS_UL";// Solvent in 0.0001 mL (0.1 uL) units
         public const string TAG_RECIPE_STR = "HFS_SELECTED_RECIPE_STR";      // Selected in-tank synthesis recipe ID
