@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AssemblyName>HypertechFluidSplitter</AssemblyName>
+    <RootNamespace>HypertechFluidSplitter</RootNamespace>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <GameRoot>C:\Program Files (x86)\Steam\steamapps\common\Probably Stolen</GameRoot>
+    <GameManaged>$(GameRoot)\Probably Stolen_Data\Managed</GameManaged>
+    <StageOut>$(MSBuildProjectDirectory)\bin\stage_out</StageOut>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp"><HintPath>$(GameManaged)\Assembly-CSharp.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine"><HintPath>$(GameManaged)\UnityEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.CoreModule"><HintPath>$(GameManaged)\UnityEngine.CoreModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.AudioModule"><HintPath>$(GameManaged)\UnityEngine.AudioModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UI"><HintPath>$(GameManaged)\UnityEngine.UI.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.TextRenderingModule"><HintPath>$(GameManaged)\UnityEngine.TextRenderingModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="UnityEngine.UIModule"><HintPath>$(GameManaged)\UnityEngine.UIModule.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.TextMeshPro"><HintPath>$(GameManaged)\Unity.TextMeshPro.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Unity.Mathematics"><HintPath>$(GameManaged)\Unity.Mathematics.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(GameManaged)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Remove="Textures\**;Localization\**;manifest.xml" />
+  </ItemGroup>
+
+  <!-- Stage clean deliverable bundle into bin\stage_out without touching live Mods folder during build -->
+  <Target Name="StageModBundle" AfterTargets="Build">
+    <ItemGroup>
+      <ModTextures Include="Textures\Items\*.png" />
+      <ModLoc Include="Localization\*.csv" />
+    </ItemGroup>
+    <MakeDir Directories="$(StageOut);$(StageOut)\Textures\Items;$(StageOut)\Localization" />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(StageOut)" />
+    <Copy SourceFiles="manifest.xml" DestinationFolder="$(StageOut)" />
+    <Copy SourceFiles="@(ModTextures)" DestinationFolder="$(StageOut)\Textures\Items" />
+    <Copy SourceFiles="@(ModLoc)" DestinationFolder="$(StageOut)\Localization" />
+  </Target>
+
+</Project>
