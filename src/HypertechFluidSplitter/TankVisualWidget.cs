@@ -74,11 +74,10 @@ namespace HypertechFluidSplitter
     }
 
     // Clickable & wheel-scrollable fluid layer band.
-    // Uniform fontSize (6) centered name when tall enough (>= TEXT_MIN_H); pure color band at minimum height when trace.
+    // Every visible layer meets MIN_BLOCK_H (12 px) and ALWAYS shows its centered uniform-size (6 px) name.
     internal sealed class FluidLayerStrip : SelectableElement, MachineryWidget
     {
         public const int UNIFORM_FONT_SIZE = 6;
-        public const int TEXT_MIN_H = 11;
 
         private readonly TreeNodeRender plate;
         private readonly TreeNodeRender separator;
@@ -148,19 +147,15 @@ namespace HypertechFluidSplitter
             sepCol.a = 1f;
             separator.image.color = sepCol;
 
-            bool showLabel = boundHeight >= TEXT_MIN_H;
-            if (showLabel)
+            string name = Loc.LiquidName(boundLiquidId);
+            if (!string.Equals(name, lastLabelText, StringComparison.Ordinal))
             {
-                string name = Loc.LiquidName(boundLiquidId);
-                if (!string.Equals(name, lastLabelText, StringComparison.Ordinal))
-                {
-                    lastLabelText = name;
-                    labelNode.text.text = name;
-                }
-                float lum = 0.299f * baseColor.r + 0.587f * baseColor.g + 0.114f * baseColor.b;
-                labelNode.text.color = lum > 0.56f ? DarkText : LightText;
+                lastLabelText = name;
+                labelNode.text.text = name;
             }
-            labelNode.text.enabled = showLabel;
+            float lum = 0.299f * baseColor.r + 0.587f * baseColor.g + 0.114f * baseColor.b;
+            labelNode.text.color = lum > 0.56f ? DarkText : LightText;
+            labelNode.text.enabled = true;
 
             base.widthPixels = Math.Max(8, width);
             base.heightPixels = boundHeight;
@@ -210,8 +205,8 @@ namespace HypertechFluidSplitter
             separator.image.enabled = showSep;
             if (showSep) MachineryStyle.Place(separator, 0, h - 1, w, 1);
 
-            if (labelNode.text.enabled)
-                MachineryStyle.Place(labelNode, 3, 0, Math.Max(4, w - 6), h);
+            int textH = showSep ? Math.Max(8, h - 1) : h;
+            MachineryStyle.Place(labelNode, 3, 0, Math.Max(4, w - 6), textH);
         }
 
         protected override void OnHover()
@@ -270,7 +265,7 @@ namespace HypertechFluidSplitter
             plate.image.enabled = true;
             plate.image.raycastTarget = true;
             plate.image.color = baseColor;
-            labelNode.text.enabled = boundHeight >= TEXT_MIN_H;
+            labelNode.text.enabled = true;
             Validate();
         }
 
@@ -346,7 +341,8 @@ namespace HypertechFluidSplitter
     }
 
     // Paginated + mouse-wheel scrollable stratified liquid column.
-    // Trace layers sit at MIN_BLOCK_H (5 px) with pure color; taller layers (>= 11 px) show centered uniform-size names.
+    // Every layer has at least MIN_BLOCK_H (12 px) so even trace fluids clearly display their centered uniform-size name;
+    // larger volumes expand proportionally above the 12 px floor with centered text.
     internal sealed class TankVisualWidget : PixelElement, MachineryWidget
     {
         public const int TANK_WIDTH = 128;
@@ -354,8 +350,8 @@ namespace HypertechFluidSplitter
         private const int INSET = 3;
         private const int INNER_W = TANK_WIDTH - INSET * 2;
         private const int INNER_H = TANK_HEIGHT - INSET * 2;
-        public const int PAGE_SIZE = 12;
-        public const int MIN_BLOCK_H = 5;
+        public const int PAGE_SIZE = 8;
+        public const int MIN_BLOCK_H = 12;
 
         private readonly TreeNodeRender frame;
         private readonly TreeNodeRender cavity;
@@ -517,42 +513,39 @@ namespace HypertechFluidSplitter
 
             double fillRatio = Math.Min(1.0, (double)totalStored / (double)cap);
             int targetTotalH;
-            if (totalLayers > PAGE_SIZE || visibleCount >= 7 || fillRatio >= 0.92)
+            if (totalLayers > PAGE_SIZE || visibleCount >= 6 || fillRatio >= 0.90)
             {
                 targetTotalH = INNER_H;
             }
             else
             {
-                int minReadableH = Math.Min(INNER_H, visibleCount * 14 + 18);
+                int minReadableH = Math.Min(INNER_H, visibleCount * (MIN_BLOCK_H + 4) + 18);
                 targetTotalH = Math.Min(INNER_H, Math.Max(minReadableH, (int)Math.Round(INNER_H * fillRatio)));
             }
             targetTotalH = Math.Max(visibleCount * MIN_BLOCK_H, Math.Min(INNER_H, targetTotalH));
 
-            // Gentle power weight (0.65): trace fluids sit cleanly at MIN_BLOCK_H (5 px, no squeezed text),
-            // while moderate and large layers expand past TEXT_MIN_H (11 px) to show centered uniform-size names.
-            double weightSum = 0.0;
-            double[] weights = new double[visibleCount];
+            // Real volume proportion on top of the 12 px readable floor:
+            // trace fluids stay at the 12 px minimum height (still showing centered name),
+            // while dominant fluids expand prominently with centered name.
+            long visSum = 0L;
             for (int k = 0; k < visibleCount; k++)
-            {
-                double w = Math.Pow(Math.Max(1L, tank.Layers[scrollOffset + k].AmountUl), 0.65);
-                weights[k] = w;
-                weightSum += w;
-            }
+                visSum += Math.Max(1L, tank.Layers[scrollOffset + k].AmountUl);
 
             int[] heights = new int[visibleCount];
             int extraPool = Math.Max(0, targetTotalH - visibleCount * MIN_BLOCK_H);
             int assignedExtra = 0;
             int tallestIdx = 0;
-            double tallestW = -1.0;
+            long tallestAmt = -1L;
 
             for (int k = 0; k < visibleCount; k++)
             {
-                int add = weightSum > 0.0 ? (int)Math.Floor(extraPool * (weights[k] / weightSum)) : 0;
+                long amt = Math.Max(1L, tank.Layers[scrollOffset + k].AmountUl);
+                int add = visSum > 0L ? (int)((long)extraPool * amt / visSum) : 0;
                 heights[k] = MIN_BLOCK_H + add;
                 assignedExtra += add;
-                if (weights[k] > tallestW)
+                if (amt > tallestAmt)
                 {
-                    tallestW = weights[k];
+                    tallestAmt = amt;
                     tallestIdx = k;
                 }
             }
