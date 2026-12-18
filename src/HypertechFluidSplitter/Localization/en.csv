@@ -1,19 +1,19 @@
 # Line format: key,text
 hypertech_fluid_splitter_name,Hypertech Fluid Splitter
-hypertech_fluid_splitter_desc,A hypertech phase-separating tank. Poured mixtures stratify by component without reacting.
+hypertech_fluid_splitter_desc,Hypertech phase-separating tank.
 universal_solvent_name,Universal Solvent
-universal_solvent_desc,Critical-grade hypertech phase medium (1000 mL).
+universal_solvent_desc,Hypertech phase medium.
 
 recipe_dream_cap_alc_name,Dream Cap Alcohol Extraction
-recipe_dream_cap_alc_desc,Dream Cap Mush + Alcohol(5:1, kept)\n-> 50% Dream Cap Extract + 50% Plant Matter
+recipe_dream_cap_alc_desc,Dream Cap Mush + Alcohol\n-> 50% Dream Cap Extract + 50% Plant Matter
 recipe_nightmare_cap_alc_name,Nightmare Cap Alcohol Extraction
-recipe_nightmare_cap_alc_desc,Nightmare Mush + Alcohol(5:1, kept)\n-> 50% Nightmare Extract + 50% Plant Matter
+recipe_nightmare_cap_alc_desc,Nightmare Mush + Alcohol\n-> 50% Nightmare Extract + 50% Plant Matter
 recipe_coffee_alc_name,Coffee Alcohol Extraction
-recipe_coffee_alc_desc,Coffee Mush + Alcohol(5:1, kept)\n-> 75% Caffeine + 25% Plant Matter
+recipe_coffee_alc_desc,Coffee Mush + Alcohol\n-> 75% Caffeine + 25% Plant Matter
 recipe_coffee_water_name,Coffee Water Extraction
-recipe_coffee_water_desc,Coffee Mush + Water(5:1, kept)\n-> 12.5% Caffeine + 87.5% Plant Matter
+recipe_coffee_water_desc,Coffee Mush + Water\n-> 12.5% Caffeine + 87.5% Plant Matter
 recipe_nomore_name,Nomore Synthesis
-recipe_nomore_desc,1 Dream Cap Ext. + 1 Reducing + Lipobond(kept)\n-> 0.6 Nomore + 0.4 Debris
+recipe_nomore_desc,1 Dream Cap Ext. + 1 Reducing + Lipobond\n-> 0.6 Nomore + 0.4 Debris
 recipe_fanta_name,Fanta Synthesis
 recipe_fanta_desc,1 N-Methylol + 0.75 Reducing Agent\n-> 0.1 Fanta
 
@@ -21,56 +21,42 @@ tank_empty,Empty
 tank_tip_title_bottom,[Bottom] {0}
 tank_tip_title_layer,Layer #{0}: {1}
 tank_tip_vol,{0} ({1}%)
-tank_tip_cap_share,{0}% of capacity
-tank_tip_hint_bottom,Bottom layer. Drop container in Out slot to drain.
-tank_tip_hint_click,Click to move to bottom.
 
-ui_tab_tank,Tank
-ui_tab_synth,Synthesis
+ui_panel_tank,Stratified Tank
+ui_panel_ops,I/O & Synthesis
 ui_slot_in,In
 ui_slot_out,Out
+ui_btn_export,Export Bottom
 ui_btn_select_recipe,Select Recipe
 ui_btn_synthesize,Synthesize
 ui_tank_cap_fmt,{0} / {1} ({2}L)
 ui_tank_range_fmt,{0}-{1} / {2}
-ui_inspect_bottom_fmt,Btm: {0} {1}
+ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
-ui_inspect_empty,Empty
 ui_solvent_fmt,Solvent: {0}
-ui_in_auto_idle,Drop to pour\n(0 kJ)
-ui_in_auto_done,Emptied
-ui_out_no_layer,No bottom layer
-ui_out_auto_idle,Drop to export\n({0} kJ + 1%)
-ui_out_auto_done,Exported\nRemove item
-ui_out_container_full,Container full
-ui_recipe_none,No Recipe
-ui_recipe_plan_fmt,Raw {0} -> {1} {2}\nSolvent {3} + {4} kJ
-ui_synth_summary_fmt,Tank: {0} / {1}  |  Solvent: {2}
+ui_out_container_full,Full
+ui_out_ready_short,{0} {1}
+ui_synth_out_short,-> {0} {1}
 ui_popup_title,Select Recipe
 ui_popup_selected_prefix,"[Active] "
-ui_popup_ready_fmt,[Ready] {0} {1}
+ui_popup_ready_fmt,{0} {1}
 
-status_no_recipe,No recipe selected
+status_no_recipe,No Recipe
 status_missing_input,Missing: {0}
-status_missing_catalyst,Missing catalyst: {0}
-status_no_solvent,Out of solvent
-status_input_too_small,Input too small
-status_tank_full,Tank full
-status_no_power,Low power ({0} kJ)
-status_low_catalyst,Catalyst {0}:1 (<5:1), yield {1}%
-status_partial_solvent,Partial batch (solvent)
-status_ready_synth,Ready
+status_missing_catalyst,Missing: {0}
+status_no_solvent,No Solvent
+status_input_too_small,Insufficient
+status_tank_full,Full
+status_no_power,Low Power ({0} kJ)
+status_low_catalyst,Yield {0}%
 
-tip_solvent_remaining,Remaining: {0} / {1}
-tip_solvent_rate,1 mL per 100 mL raw fluid
-tip_splitter_capacity,Tank: {0} / {1} (Upgrades: {2})
-tip_splitter_solvent,Universal Solvent: {0}
-tip_splitter_bottom,{0} layer(s) | Bottom: {1} {2}
-tip_splitter_empty,Tank empty
-tip_splitter_upgrade_hint,Electronic (Hypertech): +200 L each
-tip_splitter_fee_hint,Export/Synth: {0} kJ + 1% solvent
+tip_solvent_remaining,{0} / {1}
+tip_splitter_capacity,Tank: {0} / {1}
+tip_splitter_capacity_up,Tank: {0} / {1} (+{2})
+tip_splitter_solvent,Solvent: {0}
+tip_splitter_bottom,{0}L | {1} {2}
 
 debug_spawn_splitter,Spawn: Hypertech Fluid Splitter
-debug_spawn_solvent,Spawn: Universal Solvent (1000 mL)
+debug_spawn_solvent,Spawn: Universal Solvent
 debug_call_smuggler,Call: Hypertech Smuggler
 debug_spawn_kit,Spawn: Splitter Test Kit

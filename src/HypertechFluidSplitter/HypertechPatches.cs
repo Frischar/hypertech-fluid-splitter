@@ -18,29 +18,30 @@ namespace HypertechFluidSplitter
         private static readonly ConditionalWeakTable<GameItem, Marker> PatchedContainers =
             new ConditionalWeakTable<GameItem, Marker>();
 
-        public static void AttachHypertechElectronic(GameItem item)
+        // NOTE: MaterialDirectory.HypertechElectronic() runs BEFORE ItemDirectory assigns item.identifier,
+        // so skipIdCheck MUST be true when called from the factory Postfix.
+        public static void AttachHypertechElectronic(GameItem item, bool skipIdCheck = false)
         {
-            if (item == null || item.identifier != Ids.VANILLA_HYPERTECH_ELECTRONIC) return;
+            if (item == null) return;
+            if (!skipIdCheck && item.identifier != Ids.VANILLA_HYPERTECH_ELECTRONIC) return;
             if (PatchedElectronics.TryGetValue(item, out _)) return;
             PatchedElectronics.Add(item, new Marker());
 
-            Func<GameItem, GameItem, bool> prevMay = item.mayThisTargetItemFunc;
-            Func<GameItem, GameItem, bool> prevCan = item.canThisTargetItemFunc;
-            Action<GameItem, GameItem> prevOn = item.onThisTargetItemFunc;
+            item.mayThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
+                item.mayThisTargetItemFunc,
+                (Func<GameItem, GameItem, bool>)SplitterMachine.CanUpgradeWithHypertechElectronic);
 
-            item.mayThisTargetItemFunc = (s, t) =>
-                (prevMay != null && prevMay(s, t)) || SplitterMachine.CanUpgradeWithHypertechElectronic(s, t);
-            item.canThisTargetItemFunc = (s, t) =>
-                (prevCan != null && prevCan(s, t)) || SplitterMachine.CanUpgradeWithHypertechElectronic(s, t);
-            item.onThisTargetItemFunc = (s, t) =>
-            {
-                if (SplitterMachine.CanUpgradeWithHypertechElectronic(s, t))
+            item.canThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
+                item.canThisTargetItemFunc,
+                (Func<GameItem, GameItem, bool>)SplitterMachine.CanUpgradeWithHypertechElectronic);
+
+            item.onThisTargetItemFunc = (Action<GameItem, GameItem>)Delegate.Combine(
+                item.onThisTargetItemFunc,
+                (Action<GameItem, GameItem>)((s, t) =>
                 {
-                    SplitterMachine.UpgradeWithHypertechElectronic(s, t);
-                    return;
-                }
-                prevOn?.Invoke(s, t);
-            };
+                    if (SplitterMachine.CanUpgradeWithHypertechElectronic(s, t))
+                        SplitterMachine.UpgradeWithHypertechElectronic(s, t);
+                }));
         }
 
         public static void AttachLiquidContainerPour(GameItem item)
@@ -49,23 +50,21 @@ namespace HypertechFluidSplitter
             if (PatchedContainers.TryGetValue(item, out _)) return;
             PatchedContainers.Add(item, new Marker());
 
-            Func<GameItem, GameItem, bool> prevMay = item.mayThisTargetItemFunc;
-            Func<GameItem, GameItem, bool> prevCan = item.canThisTargetItemFunc;
-            Action<GameItem, GameItem> prevOn = item.onThisTargetItemFunc;
+            item.mayThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
+                item.mayThisTargetItemFunc,
+                (Func<GameItem, GameItem, bool>)SplitterMachine.CanPourContainerIntoSplitter);
 
-            item.mayThisTargetItemFunc = (s, t) =>
-                (prevMay != null && prevMay(s, t)) || SplitterMachine.CanPourContainerIntoSplitter(s, t);
-            item.canThisTargetItemFunc = (s, t) =>
-                (prevCan != null && prevCan(s, t)) || SplitterMachine.CanPourContainerIntoSplitter(s, t);
-            item.onThisTargetItemFunc = (s, t) =>
-            {
-                if (SplitterMachine.CanPourContainerIntoSplitter(s, t))
+            item.canThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
+                item.canThisTargetItemFunc,
+                (Func<GameItem, GameItem, bool>)SplitterMachine.CanPourContainerIntoSplitter);
+
+            item.onThisTargetItemFunc = (Action<GameItem, GameItem>)Delegate.Combine(
+                item.onThisTargetItemFunc,
+                (Action<GameItem, GameItem>)((s, t) =>
                 {
-                    SplitterMachine.PourContainerIntoSplitter(s, t);
-                    return;
-                }
-                prevOn?.Invoke(s, t);
-            };
+                    if (SplitterMachine.CanPourContainerIntoSplitter(s, t))
+                        SplitterMachine.PourContainerIntoSplitter(s, t);
+                }));
         }
 
         public static void RefreshSavedTargetHooks()
@@ -74,7 +73,7 @@ namespace HypertechFluidSplitter
             {
                 if (item == null) return;
                 if (item.identifier == Ids.VANILLA_HYPERTECH_ELECTRONIC)
-                    AttachHypertechElectronic(item);
+                    AttachHypertechElectronic(item, skipIdCheck: false);
                 if (item.IsTag(WaterHelper.LIQUID_CONTAINER_TAG))
                     AttachLiquidContainerPour(item);
             }
@@ -90,7 +89,8 @@ namespace HypertechFluidSplitter
     [HarmonyPatch(typeof(MaterialDirectory), "HypertechElectronic")]
     public static class PatchHypertechElectronic
     {
-        public static void Postfix(GameItem __result) => HypertechPatches.AttachHypertechElectronic(__result);
+        public static void Postfix(GameItem __result) =>
+            HypertechPatches.AttachHypertechElectronic(__result, skipIdCheck: true);
     }
 
     [HarmonyPatch(typeof(WaterHelper), nameof(WaterHelper.InitLiquidContainerItem))]

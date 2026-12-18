@@ -73,11 +73,16 @@ namespace HypertechFluidSplitter
         public int YClamp(int y) => 0;
     }
 
-    // Minimal pure-color clickable & wheel-scrollable fluid block (no text rendered on block).
+    // Clickable & wheel-scrollable fluid layer band.
+    // Uniform fontSize (6) centered name when tall enough (>= TEXT_MIN_H); pure color band at minimum height when trace.
     internal sealed class FluidLayerStrip : SelectableElement, MachineryWidget
     {
+        public const int UNIFORM_FONT_SIZE = 6;
+        public const int TEXT_MIN_H = 11;
+
         private readonly TreeNodeRender plate;
         private readonly TreeNodeRender separator;
+        private readonly TreeNodeRender labelNode;
         private readonly TankVisualWidget owner;
 
         private Color baseColor = new Color(0.4f, 0.67f, 0.65f, 1f);
@@ -85,11 +90,14 @@ namespace HypertechFluidSplitter
         private bool isHovered;
         private int boundLayerIndex = -1;
         private string boundLiquidId = "";
+        private string lastLabelText = "";
         private long boundAmountUl;
         private long boundTotalUl;
-        private long boundCapUl;
         private int boundTopY;
         private int boundHeight;
+
+        private static readonly Color DarkText = MachineryStyle.Hex("1a1720");
+        private static readonly Color LightText = new Color(0.96f, 0.96f, 0.93f, 1f);
 
         public bool fillWidth => false;
 
@@ -108,6 +116,13 @@ namespace HypertechFluidSplitter
             MachineryStyle.SetFlat(separator, MachineryStyle.Hex("18161c"));
             separator.image.raycastTarget = false;
 
+            labelNode = TreeNodeRender.InstantiateText().SetParent(base.handler);
+            MachineryStyle.InitText(labelNode, UNIFORM_FONT_SIZE, LightText, HorizontalAlignmentOptions.Center, uppercase: false);
+            labelNode.text.verticalAlignment = VerticalAlignmentOptions.Middle;
+            labelNode.text.overflowMode = TextOverflowModes.Ellipsis;
+            labelNode.text.raycastTarget = false;
+            labelNode.text.enabled = false;
+
             Hide();
         }
 
@@ -117,15 +132,14 @@ namespace HypertechFluidSplitter
             return owner != null && owner.HandleWheelScroll(ev.scrollDelta.y);
         }
 
-        public void Bind(int layerIndex, string liquidId, long amountUl, long totalStoredUl, long capUl, int width, int topY, int height)
+        public void Bind(int layerIndex, string liquidId, long amountUl, long totalStoredUl, int width, int topY, int height)
         {
             boundLayerIndex = layerIndex;
             boundLiquidId = liquidId ?? "";
             boundAmountUl = amountUl;
             boundTotalUl = totalStoredUl;
-            boundCapUl = capUl;
             boundTopY = topY;
-            boundHeight = Math.Max(8, height);
+            boundHeight = Math.Max(TankVisualWidget.MIN_BLOCK_H, height);
             isBottomLayer = layerIndex == 0;
             isHovered = false;
 
@@ -133,6 +147,20 @@ namespace HypertechFluidSplitter
             Color sepCol = Color.Lerp(baseColor, MachineryStyle.Hex("16141a"), 0.65f);
             sepCol.a = 1f;
             separator.image.color = sepCol;
+
+            bool showLabel = boundHeight >= TEXT_MIN_H;
+            if (showLabel)
+            {
+                string name = Loc.LiquidName(boundLiquidId);
+                if (!string.Equals(name, lastLabelText, StringComparison.Ordinal))
+                {
+                    lastLabelText = name;
+                    labelNode.text.text = name;
+                }
+                float lum = 0.299f * baseColor.r + 0.587f * baseColor.g + 0.114f * baseColor.b;
+                labelNode.text.color = lum > 0.56f ? DarkText : LightText;
+            }
+            labelNode.text.enabled = showLabel;
 
             base.widthPixels = Math.Max(8, width);
             base.heightPixels = boundHeight;
@@ -175,12 +203,15 @@ namespace HypertechFluidSplitter
         {
             if (base.isHidden) return;
             int w = Math.Max(8, base.widthPixels);
-            int h = Math.Max(8, base.heightPixels);
+            int h = Math.Max(TankVisualWidget.MIN_BLOCK_H, base.heightPixels);
 
             MachineryStyle.Place(plate, 0, 0, w, h);
-            bool showSep = !isBottomLayer;
+            bool showSep = !isBottomLayer && h >= 4;
             separator.image.enabled = showSep;
             if (showSep) MachineryStyle.Place(separator, 0, h - 1, w, 1);
+
+            if (labelNode.text.enabled)
+                MachineryStyle.Place(labelNode, 3, 0, Math.Max(4, w - 6), h);
         }
 
         protected override void OnHover()
@@ -231,6 +262,7 @@ namespace HypertechFluidSplitter
             plate.image.enabled = false;
             plate.image.raycastTarget = false;
             separator.image.enabled = false;
+            labelNode.text.enabled = false;
         }
 
         protected override void OnShow()
@@ -238,6 +270,7 @@ namespace HypertechFluidSplitter
             plate.image.enabled = true;
             plate.image.raycastTarget = true;
             plate.image.color = baseColor;
+            labelNode.text.enabled = boundHeight >= TEXT_MIN_H;
             Validate();
         }
 
@@ -250,7 +283,6 @@ namespace HypertechFluidSplitter
             string name = Loc.LiquidName(boundLiquidId);
             string vol = SplitterTank.FormatVolume(boundAmountUl);
             double storedPct = boundTotalUl > 0L ? (boundAmountUl * 100.0 / boundTotalUl) : 0.0;
-            double capPct = boundCapUl > 0L ? (boundAmountUl * 100.0 / boundCapUl) : 0.0;
 
             b.AddLine(
                 isBottomLayer ? Loc.T("tank_tip_title_bottom", name) : Loc.T("tank_tip_title_layer", boundLayerIndex + 1, name),
@@ -258,11 +290,6 @@ namespace HypertechFluidSplitter
                 isBottomLayer ? RenderHandler.ColorPalette.Yellow : RenderHandler.ColorPalette.LightCyan,
                 bold: true);
             b.AddLine(Loc.T("tank_tip_vol", vol, storedPct.ToString("0.0")), ignoreEmpty: true, RenderHandler.ColorPalette.White);
-            b.AddLine(Loc.T("tank_tip_cap_share", capPct.ToString("0.##")), ignoreEmpty: true, RenderHandler.ColorPalette.LightGray);
-            b.AddLine(
-                isBottomLayer ? Loc.T("tank_tip_hint_bottom") : Loc.T("tank_tip_hint_click"),
-                ignoreEmpty: true,
-                isBottomLayer ? RenderHandler.ColorPalette.LightGreen : RenderHandler.ColorPalette.LightOrange);
             return b.Build();
         }
     }
@@ -318,17 +345,17 @@ namespace HypertechFluidSplitter
         }
     }
 
-    // Paginated + mouse-wheel scrollable pure-color fluid block tank (max 8 chunky blocks per view).
-    // Every visible block is at least 10 px tall with zero text clutter, instant hover readout, and click-to-bottom.
+    // Paginated + mouse-wheel scrollable stratified liquid column.
+    // Trace layers sit at MIN_BLOCK_H (5 px) with pure color; taller layers (>= 11 px) show centered uniform-size names.
     internal sealed class TankVisualWidget : PixelElement, MachineryWidget
     {
-        public const int TANK_WIDTH = 124;
-        public const int TANK_HEIGHT = 96;
+        public const int TANK_WIDTH = 128;
+        public const int TANK_HEIGHT = 136;
         private const int INSET = 3;
         private const int INNER_W = TANK_WIDTH - INSET * 2;
         private const int INNER_H = TANK_HEIGHT - INSET * 2;
-        public const int PAGE_SIZE = 8;
-        private const int MIN_BLOCK_H = 10;
+        public const int PAGE_SIZE = 12;
+        public const int MIN_BLOCK_H = 5;
 
         private readonly TreeNodeRender frame;
         private readonly TreeNodeRender cavity;
@@ -488,32 +515,32 @@ namespace HypertechFluidSplitter
             long totalStored = tank.TotalStoredUl;
             long cap = Math.Max(1L, tank.CapacityUl);
 
-            int minH = Math.Min(MIN_BLOCK_H, Math.Max(8, INNER_H / Math.Max(1, visibleCount)));
             double fillRatio = Math.Min(1.0, (double)totalStored / (double)cap);
             int targetTotalH;
-            if (totalLayers > PAGE_SIZE || visibleCount >= 6 || fillRatio >= 0.90)
+            if (totalLayers > PAGE_SIZE || visibleCount >= 7 || fillRatio >= 0.92)
             {
                 targetTotalH = INNER_H;
             }
             else
             {
-                int minReadableH = Math.Min(INNER_H, visibleCount * 14 + 12);
+                int minReadableH = Math.Min(INNER_H, visibleCount * 14 + 18);
                 targetTotalH = Math.Min(INNER_H, Math.Max(minReadableH, (int)Math.Round(INNER_H * fillRatio)));
             }
-            targetTotalH = Math.Max(visibleCount * minH, Math.Min(INNER_H, targetTotalH));
+            targetTotalH = Math.Max(visibleCount * MIN_BLOCK_H, Math.Min(INNER_H, targetTotalH));
 
-            // Sqrt-smoothed proportions: visibly reflects volume differences while keeping every block chunky (>=10 px).
+            // Gentle power weight (0.65): trace fluids sit cleanly at MIN_BLOCK_H (5 px, no squeezed text),
+            // while moderate and large layers expand past TEXT_MIN_H (11 px) to show centered uniform-size names.
             double weightSum = 0.0;
             double[] weights = new double[visibleCount];
             for (int k = 0; k < visibleCount; k++)
             {
-                double w = Math.Sqrt(Math.Max(1L, tank.Layers[scrollOffset + k].AmountUl));
+                double w = Math.Pow(Math.Max(1L, tank.Layers[scrollOffset + k].AmountUl), 0.65);
                 weights[k] = w;
                 weightSum += w;
             }
 
             int[] heights = new int[visibleCount];
-            int extraPool = Math.Max(0, targetTotalH - visibleCount * minH);
+            int extraPool = Math.Max(0, targetTotalH - visibleCount * MIN_BLOCK_H);
             int assignedExtra = 0;
             int tallestIdx = 0;
             double tallestW = -1.0;
@@ -521,7 +548,7 @@ namespace HypertechFluidSplitter
             for (int k = 0; k < visibleCount; k++)
             {
                 int add = weightSum > 0.0 ? (int)Math.Floor(extraPool * (weights[k] / weightSum)) : 0;
-                heights[k] = minH + add;
+                heights[k] = MIN_BLOCK_H + add;
                 assignedExtra += add;
                 if (weights[k] > tallestW)
                 {
@@ -543,10 +570,10 @@ namespace HypertechFluidSplitter
                 FluidLayer layer = tank.Layers[layerIdx];
                 int h = heights[k];
                 int topY = Math.Max(0, cursorBottom - h);
-                int actualH = Math.Max(8, cursorBottom - topY);
+                int actualH = Math.Max(MIN_BLOCK_H, cursorBottom - topY);
 
                 FluidLayerStrip strip = EnsureStrip(k);
-                strip.Bind(layerIdx, layer.LiquidId, layer.AmountUl, totalStored, cap, INNER_W, topY, actualH);
+                strip.Bind(layerIdx, layer.LiquidId, layer.AmountUl, totalStored, INNER_W, topY, actualH);
                 strip.handler.rectTransform.anchoredPosition = new Vector2(0f, -topY);
                 if (layerIdx == 0)
                 {

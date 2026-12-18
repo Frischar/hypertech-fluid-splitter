@@ -22,7 +22,6 @@ namespace HypertechFluidSplitter
         private static readonly ConditionalWeakTable<GameItem, Action> LiveRefreshes =
             new ConditionalWeakTable<GameItem, Action>();
 
-        // Shared popup state for ChemFinisherUIManager reuse (coexists cleanly with vanilla & other mods)
         private static Action activePopupRefresh;
         private static TextMeshProUGUI cachedHeaderTmp;
         private static string savedHeaderTitle;
@@ -50,7 +49,7 @@ namespace HypertechFluidSplitter
             }
         }
 
-        // Safely defer slot-drop mutations (especially solvent bottle Destroy) by 1 frame
+        // Safely defer inSlot auto-pour (especially solvent bottle Destroy) by 1 frame
         // so GameSlotInventory.AddItem finishes onSlotAddItemLateFunc / drag cleanup first.
         private static void DeferNextFrame(Action act)
         {
@@ -234,17 +233,16 @@ namespace HypertechFluidSplitter
             OverlayHandler.current?.UpdateInventoryStateUI();
         }
 
-        // ---------- Item 2: Hypertech Fluid Splitter (compact 2-tab native Machinery window) ----------
+        // ---------- Item 2: Hypertech Fluid Splitter (minimal single-page 3-panel window, zero tutorial prose) ----------
 
         public static GameItem CreateSplitter()
         {
             GameItem machine = null;
             PixelWindow window = null;
             bool busy = false;
-            bool outSlotExported = false;
             string lastStateSig = null;
             float lastSolventFill = -1f;
-            string defaultInspectText = Loc.T("ui_inspect_empty");
+            string defaultInspectText = "";
             Color defaultInspectColor = ColInfo;
 
             var batterySlot = new GameSlotInventory();
@@ -263,33 +261,30 @@ namespace HypertechFluidSplitter
             outSlot.SetBackgroundFadeSprite("Items/water_container4", "xl");
             outSlot.slotPriorityFunc = (_, _, _) => 4;
 
-            // --- Tab 1: Stratified Paged/Scrollable Color Blocks + Horizontal Auto I/O + Solvent Bar ---
-            const int TANK_W = TankVisualWidget.TANK_WIDTH; // 124
-            const int IO_COL_W = 74;
-            const int RIGHT_W = IO_COL_W * 2 + 6;           // 154
-            const int SYNTH_W = TANK_W + 8 + RIGHT_W;       // 286
-
+            // --- Panel 2: Paged & Wheel-Scrollable Pure-Color Tank ---
+            const int TANK_W = TankVisualWidget.TANK_WIDTH; // 128
             var capText = new StaticLabelWidget(TANK_W, 10, 6, HorizontalAlignmentOptions.Center);
             var inspectText = new StaticLabelWidget(TANK_W, 10, 6, HorizontalAlignmentOptions.Center);
-            var pageText = new StaticLabelWidget(76, 14, 6, HorizontalAlignmentOptions.Center);
+            var pageText = new StaticLabelWidget(80, 14, 6, HorizontalAlignmentOptions.Center);
             TankVisualWidget tankWidget = null;
 
+            // --- Panel 3: Single-Page Horizontal I/O + Solvent + Synthesis (bare labels & data only) ---
+            const int IO_COL_W = 86;
+            const int OP_W = IO_COL_W * 2 + 8; // 180
+
             var inHeaderText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
-            var inStatusText = new StaticLabelWidget(IO_COL_W, 20, 6, HorizontalAlignmentOptions.Center, VerticalAlignmentOptions.Top);
+            var inStatusText = new StaticLabelWidget(IO_COL_W, 16, 6, HorizontalAlignmentOptions.Center);
             var outHeaderText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
-            var outStatusText = new StaticLabelWidget(IO_COL_W, 20, 6, HorizontalAlignmentOptions.Center, VerticalAlignmentOptions.Top);
-            var solventLabel = new StaticLabelWidget(RIGHT_W, 10, 6, HorizontalAlignmentOptions.Left);
-            var solventBar = new MachineryProgressBar(0f, RIGHT_W).SetColor(ColSolventBar);
+            var outStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Center);
+
+            var solventLabel = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
+            var solventBar = new MachineryProgressBar(0f, OP_W).SetColor(ColSolventBar);
+
+            var recipeNameText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
+            var recipeStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
 
             inHeaderText.Set(Loc.T("ui_slot_in"), MachineryStyle.VALUE_TEXT);
             outHeaderText.Set(Loc.T("ui_slot_out"), MachineryStyle.VALUE_TEXT);
-
-            // --- Tab 2: In-Tank Chemical Synthesis (clean, full width, zero crowding) ---
-            var recipeNameText = new StaticLabelWidget(SYNTH_W, 12, 6, HorizontalAlignmentOptions.Left);
-            var recipeDetailText = new StaticLabelWidget(SYNTH_W, 24, 6, HorizontalAlignmentOptions.Left, VerticalAlignmentOptions.Top);
-            var recipeCostText = new StaticLabelWidget(SYNTH_W, 22, 6, HorizontalAlignmentOptions.Left, VerticalAlignmentOptions.Top);
-            var recipeStatusText = new StaticLabelWidget(SYNTH_W, 12, 6, HorizontalAlignmentOptions.Left);
-            var synthSummaryText = new StaticLabelWidget(SYNTH_W, 10, 6, HorizontalAlignmentOptions.Left);
 
             Action<bool> refreshUi = null;
 
@@ -308,39 +303,22 @@ namespace HypertechFluidSplitter
                 }
             }
 
-            // One-shot auto-export: drains bottom layer ONCE per dropped container (never mixes next layer).
-            void TryAutoExportOut()
-            {
-                if (machine == null || busy || ChemicalHelper.IsNightSimulationRunning) return;
-                if (outSlotExported || outSlot.childItem == null) return;
-                RunSafely(() =>
-                {
-                    if (outSlotExported || outSlot.childItem == null) return;
-                    if (TryExportBottom(machine, batterySlot, outSlot))
-                        outSlotExported = true;
-                });
-            }
-
-            // Auto-pour on drop into inSlot (handles both liquid containers and Universal Solvent bottles).
+            // Auto-pour on drop into inSlot only (free, 0 kJ, 0 solvent). Export is strictly manual.
             void TryAutoPourIn(GameItem expected)
             {
                 if (machine == null || busy || ChemicalHelper.IsNightSimulationRunning) return;
                 GameItem src = inSlot.childItem;
                 if (src == null || (expected != null && src != expected)) return;
 
-                bool changed = false;
                 RunSafely(() =>
                 {
                     GameItem cur = inSlot.childItem;
                     if (cur == null) return;
                     if (IsUniversalSolvent(cur))
-                        changed = PourSolventBottleIntoSplitter(cur, machine);
+                        PourSolventBottleIntoSplitter(cur, machine);
                     else if (cur.IsTag(WaterHelper.LIQUID_CONTAINER_TAG))
-                        changed = PourContainerIntoSplitter(cur, machine);
+                        PourContainerIntoSplitter(cur, machine);
                 });
-
-                if (changed && outSlot.childItem != null && !outSlotExported)
-                    TryAutoExportOut();
             }
 
             tankWidget = new TankVisualWidget(
@@ -402,6 +380,12 @@ namespace HypertechFluidSplitter
                 .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start);
 
+            // Manual export button directly under outSlot
+            var exportBtn = new MachineryButton(Loc.T("ui_btn_export"), () =>
+            {
+                RunSafely(() => TryExportBottom(machine, batterySlot, outSlot));
+            }, 72, 16).SetFillWidth(false);
+
             var inCol = new MachineryStack(vertical: true, gap: 3)
                 .Add(inHeaderText)
                 .Add(MachineHelper.WrapInIntake(inSlot))
@@ -412,65 +396,43 @@ namespace HypertechFluidSplitter
             var outCol = new MachineryStack(vertical: true, gap: 3)
                 .Add(outHeaderText)
                 .Add(MachineHelper.WrapInIntake(outSlot))
-                .Add(outStatusText)
+                .Add(exportBtn)
                 .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start);
 
-            // Side-by-side HORIZONTAL auto-in / auto-out slots
-            var ioRow = new MachineryStack(vertical: false, gap: 6)
+            var ioRow = new MachineryStack(vertical: false, gap: 8)
                 .Add(inCol)
                 .Add(outCol)
                 .SetAlign(MachineryStack.Align.Start)
                 .SetMainAlign(MachineryStack.Align.Center);
 
-            var solventCol = new MachineryStack(vertical: true, gap: 3)
-                .Add(solventLabel)
-                .Add(solventBar)
-                .SetAlign(MachineryStack.Align.Start);
-
-            var rightCol = new MachineryStack(vertical: true, gap: 5)
-                .Add(ioRow)
-                .Add(solventCol)
-                .SetAlign(MachineryStack.Align.Center)
-                .SetMainAlign(MachineryStack.Align.Start);
-
-            var tankPage = new MachineryStack(vertical: false, gap: 8)
-                .Add(tankCol)
-                .Add(rightCol)
-                .SetAlign(MachineryStack.Align.Start)
-                .SetMainAlign(MachineryStack.Align.Center);
-
-            // --- Tab 2: Synthesis Page ---
+            // Synthesis buttons directly on the same page
             var selectRecipeBtn = new MachineryButton(Loc.T("ui_btn_select_recipe"), () =>
             {
                 if (machine == null) return;
                 OpenRecipePopup(machine, () => refreshUi?.Invoke(true));
-            }, 138, 16).SetFillWidth(false);
+            }, 88, 16).SetFillWidth(false);
 
             var synthBtn = new MachineryButton(Loc.T("ui_btn_synthesize"), () =>
             {
                 RunSafely(() => TrySynthesize(machine, batterySlot));
-            }, 138, 16).SetFillWidth(false);
+            }, 88, 16).SetFillWidth(false);
 
-            var synthBtnRow = new MachineryStack(vertical: false, gap: 10)
+            var synthBtnRow = new MachineryStack(vertical: false, gap: 4)
                 .Add(selectRecipeBtn)
                 .Add(synthBtn)
                 .SetAlign(MachineryStack.Align.Center);
 
-            var synthPage = new MachineryStack(vertical: true, gap: 5)
+            var opStack = new MachineryStack(vertical: true, gap: 3)
+                .Add(ioRow)
+                .Add(outStatusText)
+                .Add(solventLabel)
+                .Add(solventBar)
                 .Add(synthBtnRow)
                 .Add(recipeNameText)
-                .Add(recipeDetailText)
-                .Add(recipeCostText)
                 .Add(recipeStatusText)
-                .Add(synthSummaryText)
-                .SetAlign(MachineryStack.Align.Start)
+                .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start);
-
-            var tabs = new MachineryTabs();
-            tabs.AddTab(Loc.T("ui_tab_tank"), tankPage);
-            tabs.AddTab(Loc.T("ui_tab_synth"), synthPage);
-            tabs.onChanged = _ => refreshUi?.Invoke(true);
 
             refreshUi = force =>
             {
@@ -505,10 +467,8 @@ namespace HypertechFluidSplitter
                     solventUnits.ToString(), "|",
                     selRecipe, "|",
                     tankWidget.ScrollOffset.ToString(), "|",
-                    tabs.selected.ToString(), "|",
                     inVol.ToString(), "|",
                     outFree.ToString(), "|",
-                    outSlotExported ? "E" : "N", "|",
                     hasPower ? "1" : "0");
 
                 if (!force && string.Equals(sig, lastStateSig, StringComparison.Ordinal))
@@ -517,7 +477,7 @@ namespace HypertechFluidSplitter
 
                 SplitterTank t = SplitterTank.LoadFrom(machine);
 
-                // 1) Color-block tank + paging indicator + live bottom readout
+                // 1) Tank color blocks + paging + bottom readout
                 capText.Set(Loc.T("ui_tank_cap_fmt",
                     SplitterTank.FormatVolume(t.TotalStoredUl),
                     SplitterTank.FormatCapacityLiters(t.CapacityUl),
@@ -528,7 +488,7 @@ namespace HypertechFluidSplitter
                 int totalLayers = t.Layers.Count;
                 if (totalLayers == 0)
                 {
-                    defaultInspectText = Loc.T("ui_inspect_empty");
+                    defaultInspectText = "";
                     defaultInspectColor = ColInfo;
                     pageText.Set("0 / 0", ColInfo);
                     pagePrevBtn.SetDisabled(true);
@@ -550,7 +510,52 @@ namespace HypertechFluidSplitter
                 }
                 inspectText.Set(defaultInspectText, defaultInspectColor);
 
-                // 2) Solvent reserve bar
+                // 2) Auto-In slot: silent unless tank full
+                if (inVol > 0 && t.FreeCapacityUl <= 0L)
+                    inStatusText.Set(Loc.T("status_tank_full"), ColError);
+                else
+                    inStatusText.Set("", ColInfo);
+
+                // 3) Manual Export button + minimal factual status only
+                if (totalLayers == 0 || outItem == null)
+                {
+                    outStatusText.Set("", ColInfo);
+                    exportBtn.SetDisabled(true);
+                }
+                else if (outFree <= 0)
+                {
+                    outStatusText.Set(Loc.T("ui_out_container_full"), ColError);
+                    exportBtn.SetDisabled(true);
+                }
+                else if (t.SolventUnits <= 0L)
+                {
+                    outStatusText.Set(Loc.T("status_no_solvent"), ColError);
+                    exportBtn.SetDisabled(true);
+                }
+                else
+                {
+                    FluidLayer bottom = t.Layers[0];
+                    long exportUl = ComputeExportAmountUl(bottom.AmountUl, outFree, t.SolventUnits);
+                    if (exportUl <= 0L)
+                    {
+                        outStatusText.Set(Loc.T("status_no_solvent"), ColError);
+                        exportBtn.SetDisabled(true);
+                    }
+                    else if (!hasPower)
+                    {
+                        outStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                        exportBtn.SetDisabled(true);
+                    }
+                    else
+                    {
+                        outStatusText.Set(Loc.T("ui_out_ready_short",
+                            Loc.LiquidName(bottom.LiquidId),
+                            SplitterTank.FormatVolume(exportUl)), ColReady);
+                        exportBtn.SetDisabled(false);
+                    }
+                }
+
+                // 4) Solvent reserve bar
                 string solvStr = SplitterTank.FormatSolventMl(t.SolventUnits, alwaysFourDecimals: false);
                 solventLabel.Set(Loc.T("ui_solvent_fmt", solvStr), ColInfo);
                 float barFill = t.SolventUnits <= 0L
@@ -562,127 +567,52 @@ namespace HypertechFluidSplitter
                     solventBar.SetValue(barFill);
                 }
 
-                // 3) Auto-In status (left slot)
-                if (inItem == null)
-                {
-                    inStatusText.Set(Loc.T("ui_in_auto_idle"), ColInfo);
-                }
-                else if (inVol == 0)
-                {
-                    inStatusText.Set(Loc.T("ui_in_auto_done"), ColReady);
-                }
-                else if (inVol > 0 && t.FreeCapacityUl <= 0L)
-                {
-                    inStatusText.Set(Loc.T("status_tank_full"), ColError);
-                }
-                else
-                {
-                    inStatusText.Set(Loc.T("ui_in_auto_idle"), ColInfo);
-                }
-
-                // 4) Auto-Out status (right slot)
-                if (outItem != null && outSlotExported)
-                {
-                    outStatusText.Set(Loc.T("ui_out_auto_done"), ColReady);
-                }
-                else if (totalLayers == 0)
-                {
-                    outStatusText.Set(Loc.T("ui_out_no_layer"), ColInfo);
-                }
-                else if (outItem == null)
-                {
-                    if (t.SolventUnits <= 0L)
-                        outStatusText.Set(Loc.T("status_no_solvent"), ColWarn);
-                    else if (!hasPower)
-                        outStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColWarn);
-                    else
-                        outStatusText.Set(Loc.T("ui_out_auto_idle", Ids.POWER_COST), ColInfo);
-                }
-                else if (outFree <= 0)
-                {
-                    outStatusText.Set(Loc.T("ui_out_container_full"), ColError);
-                }
-                else if (t.SolventUnits <= 0L)
-                {
-                    outStatusText.Set(Loc.T("status_no_solvent"), ColError);
-                }
-                else if (!hasPower)
-                {
-                    outStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
-                }
-                else
-                {
-                    outStatusText.Set(Loc.T("ui_out_auto_idle", Ids.POWER_COST), ColReady);
-                }
-
-                // 5) Tab 2: Synthesis details
-                synthSummaryText.Set(Loc.T("ui_synth_summary_fmt",
-                    SplitterTank.FormatVolume(t.TotalStoredUl),
-                    SplitterTank.FormatCapacityLiters(t.CapacityUl),
-                    solvStr), ColInfo);
-
+                // 5) In-tank synthesis (minimal factual state only)
                 SplitterRecipes.Recipe r = SplitterRecipes.FindById(t.SelectedRecipeId);
                 if (r == null)
                 {
-                    recipeNameText.Set(Loc.T("ui_recipe_none"), ColInfo);
-                    recipeDetailText.Set("", ColInfo);
-                    recipeCostText.Set("", ColInfo);
+                    recipeNameText.Set("", ColInfo);
                     recipeStatusText.Set("", ColInfo);
                     synthBtn.SetDisabled(true);
                 }
                 else
                 {
                     recipeNameText.Set(Loc.T(r.NameKey), MachineryStyle.VALUE_TEXT);
-                    recipeDetailText.Set(Loc.T(r.DescKey), ColInfo);
 
                     SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(t, r);
                     if (!ev.CanRun)
                     {
-                        recipeCostText.Set("", ColInfo);
                         string msg = string.IsNullOrEmpty(ev.FailArg)
                             ? Loc.T(ev.FailKey ?? "status_no_recipe")
                             : Loc.T(ev.FailKey, ev.FailArg);
                         recipeStatusText.Set(msg, ColError);
                         synthBtn.SetDisabled(true);
                     }
+                    else if (!hasPower)
+                    {
+                        recipeStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                        synthBtn.SetDisabled(true);
+                    }
+                    else if (ev.LowCatalystRatio)
+                    {
+                        recipeStatusText.Set(Loc.T("status_low_catalyst",
+                            Math.Round(ev.EffectiveYield * 100.0, 1).ToString("0.#")), ColWarn);
+                        synthBtn.SetDisabled(false);
+                    }
                     else
                     {
-                        recipeCostText.Set(Loc.T("ui_recipe_plan_fmt",
-                            SplitterTank.FormatVolume(ev.RawTotalUl),
+                        recipeStatusText.Set(Loc.T("ui_synth_out_short",
                             Loc.LiquidName(r.PrimaryOutputId),
-                            SplitterTank.FormatVolume(ev.Output1Ul),
-                            SplitterTank.FormatSolventMl(ev.SolventCostUnits, alwaysFourDecimals: ev.SolventCostUnits < 100L),
-                            Ids.POWER_COST), ColInfo);
-
-                        if (!hasPower)
-                        {
-                            recipeStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
-                            synthBtn.SetDisabled(true);
-                        }
-                        else if (ev.LowCatalystRatio)
-                        {
-                            recipeStatusText.Set(Loc.T("status_low_catalyst",
-                                ev.CatalystRatio.ToString("0.0"),
-                                Math.Round(ev.EffectiveYield * 100.0, 1).ToString("0.#")), ColWarn);
-                            synthBtn.SetDisabled(false);
-                        }
-                        else if (ev.LimitedBySolvent)
-                        {
-                            recipeStatusText.Set(Loc.T("status_partial_solvent"), ColWarn);
-                            synthBtn.SetDisabled(false);
-                        }
-                        else
-                        {
-                            recipeStatusText.Set(Loc.T("status_ready_synth"), ColReady);
-                            synthBtn.SetDisabled(false);
-                        }
+                            SplitterTank.FormatVolume(ev.Output1Ul)), ev.LimitedBySolvent ? ColWarn : ColReady);
+                        synthBtn.SetDisabled(false);
                     }
                 }
             };
 
             window = MachineHelper.CreateMachineryWindow(true,
                 MachineHelper.PowerPanel(batterySlot),
-                new MachineryPanel((string)null, tabs, "main"));
+                MachineHelper.Panel(Loc.T("ui_panel_tank"), tankCol, "tank"),
+                MachineHelper.Panel(Loc.T("ui_panel_ops"), opStack, "ops"));
 
             window.openCallback = (Action)Delegate.Combine(window.openCallback, (Action)(() => refreshUi(true)));
 
@@ -708,18 +638,18 @@ namespace HypertechFluidSplitter
             machine.ModifyTag(Ids.TAG_SOLVENT_UNITS_LONG, s => s.Enable().SetLong(0L));
             machine.ModifyTag(Ids.TAG_RECIPE_STR, s => s.Enable().SetString(""));
 
-            // Battery slot hooks: if an un-exported bottle is waiting in outSlot, auto-export once battery arrives.
-            batterySlot.onSlotAddItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
-                batterySlot.onSlotAddItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((_, _, _) =>
-                {
-                    refreshUi(false);
-                    if (outSlot.childItem != null && !outSlotExported)
-                        DeferNextFrame(TryAutoExportOut);
-                }));
-            batterySlot.onSlotRemoveItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
-                batterySlot.onSlotRemoveItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((_, _, _) => refreshUi(false)));
+            void AttachRefresh(GameInventory inv)
+            {
+                if (inv == null) return;
+                inv.onSlotAddItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
+                    inv.onSlotAddItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((_, _, _) => refreshUi(false)));
+                inv.onSlotRemoveItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
+                    inv.onSlotRemoveItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((_, _, _) => refreshUi(false)));
+            }
+            AttachRefresh(batterySlot);
+            AttachRefresh(outSlot);
 
-            // Auto-pour slot hooks (only when window is open so save-load never mutates stored items).
+            // Auto-pour on drop into inSlot (only while window is open so save-load never mutates stored items).
             inSlot.onSlotAddItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
                 inSlot.onSlotAddItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((added, _, _) =>
                 {
@@ -730,42 +660,14 @@ namespace HypertechFluidSplitter
             inSlot.onSlotRemoveItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
                 inSlot.onSlotRemoveItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((_, _, _) => refreshUi(false)));
 
-            // Auto-export slot hooks (one-shot per player drop; save-load items marked already exported so they never auto-mix).
-            outSlot.onSlotAddItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
-                outSlot.onSlotAddItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((_, _, _) =>
-                {
-                    if (ChemicalHelper.IsNightSimulationRunning) return;
-                    if (window?.handler == null || !window.handler.gameObject.activeInHierarchy)
-                    {
-                        outSlotExported = true;
-                        return;
-                    }
-                    outSlotExported = false;
-                    DeferNextFrame(TryAutoExportOut);
-                }));
-            outSlot.onSlotRemoveItemEndFunc = (Action<GameItem, GameInventory, SlotMarker>)Delegate.Combine(
-                outSlot.onSlotRemoveItemEndFunc, (Action<GameItem, GameInventory, SlotMarker>)((_, _, _) =>
-                {
-                    outSlotExported = false;
-                    refreshUi(false);
-                }));
-
-            // Zero-cost when closed; when open, checks battery recharge for pending export and updates only on change.
             machine.onOneSecondItemFunc = (_, _, _) =>
             {
-                if (window?.handler == null || !window.handler.gameObject.activeInHierarchy) return;
-                if (outSlot.childItem != null && !outSlotExported)
-                    TryAutoExportOut();
-                refreshUi(false);
+                if (window?.handler != null && window.handler.gameObject.activeInHierarchy)
+                    refreshUi(false);
             };
 
             LiveRefreshes.Remove(machine);
-            LiveRefreshes.Add(machine, () =>
-            {
-                refreshUi(false);
-                if (outSlot.childItem != null && !outSlotExported && window?.handler != null && window.handler.gameObject.activeInHierarchy)
-                    DeferNextFrame(TryAutoExportOut);
-            });
+            LiveRefreshes.Add(machine, () => refreshUi(false));
 
             refreshUi(true);
             return machine;
@@ -845,7 +747,7 @@ namespace HypertechFluidSplitter
             return true;
         }
 
-        // ---------- Tooltips (ModHook.OnCreateTooltipLate) ----------
+        // ---------- Tooltips (live numbers only, zero tutorial/explanation text) ----------
 
         public static void OnTooltip(RichTextBuilder builder, GameItem item)
         {
@@ -857,7 +759,6 @@ namespace HypertechFluidSplitter
                 builder.AddLine(
                     Loc.T("tip_solvent_remaining", SplitterTank.FormatSolventMl(u, false), "1000 mL"),
                     ignoreEmpty: true, RenderHandler.ColorPalette.LightCyan);
-                builder.AddLine(Loc.T("tip_solvent_rate"), ignoreEmpty: true, RenderHandler.ColorPalette.LightGray);
                 return;
             }
 
@@ -865,10 +766,14 @@ namespace HypertechFluidSplitter
 
             SplitterTank t = SplitterTank.LoadFrom(item);
             builder.AddLine(
-                Loc.T("tip_splitter_capacity",
-                    SplitterTank.FormatVolume(t.TotalStoredUl),
-                    SplitterTank.FormatCapacityLiters(t.CapacityUl),
-                    t.UpgradeCount),
+                t.UpgradeCount > 0
+                    ? Loc.T("tip_splitter_capacity_up",
+                        SplitterTank.FormatVolume(t.TotalStoredUl),
+                        SplitterTank.FormatCapacityLiters(t.CapacityUl),
+                        t.UpgradeCount)
+                    : Loc.T("tip_splitter_capacity",
+                        SplitterTank.FormatVolume(t.TotalStoredUl),
+                        SplitterTank.FormatCapacityLiters(t.CapacityUl)),
                 ignoreEmpty: true, RenderHandler.ColorPalette.LightCyan);
 
             builder.AddLine(
@@ -883,13 +788,6 @@ namespace HypertechFluidSplitter
                     Loc.T("tip_splitter_bottom", t.Layers.Count, Loc.LiquidName(bottom.LiquidId), SplitterTank.FormatVolume(bottom.AmountUl)),
                     ignoreEmpty: true, RenderHandler.ColorPalette.Yellow);
             }
-            else
-            {
-                builder.AddLine(Loc.T("tip_splitter_empty"), ignoreEmpty: true, RenderHandler.ColorPalette.LightGray);
-            }
-
-            builder.AddLine(Loc.T("tip_splitter_upgrade_hint"), ignoreEmpty: true, RenderHandler.ColorPalette.LightGray);
-            builder.AddLine(Loc.T("tip_splitter_fee_hint", Ids.POWER_COST), ignoreEmpty: true, RenderHandler.ColorPalette.LightGray);
         }
 
         // ---------- Reuse vanilla ChemFinisherUIManager scroll popup safely (Recipes only) ----------
