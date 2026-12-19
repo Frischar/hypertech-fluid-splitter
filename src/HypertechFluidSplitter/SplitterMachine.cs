@@ -357,6 +357,9 @@ namespace HypertechFluidSplitter
             MixRecipe mixSnap = null;
             string mixRawLoaded = null;
             int mixRev = 0;
+            bool renaming = false;
+            float renameEndedAt = -1f;
+            InputWidget renameInput = null;
 
             void RunSafely(Action act)
             {
@@ -422,6 +425,18 @@ namespace HypertechFluidSplitter
                 mixSnap = null;
                 mixRev++;
                 refreshUi?.Invoke(true);
+            }
+
+            // name 为 null 表示不改
+            void EndRename(string name)
+            {
+                if (!renaming) return;
+                renaming = false;
+                renameEndedAt = Time.unscaledTime;
+                if (name != null && machine != null) MixPresets.Rename(mix.PresetKey, machine, name);
+                mixRev++;
+                // 窗口关闭时也会走到这里，那时不能切换控件显隐，留到下次打开再刷新
+                if (renameInput.handler != null && renameInput.handler.gameObject.activeInHierarchy) refreshUi?.Invoke(true);
             }
 
             void EditMix(Action<MixRecipe> change, bool commit, bool partsChanged = true)
@@ -593,6 +608,15 @@ namespace HypertechFluidSplitter
                     EditMix(m => m.AddPart(id), commit: true));
             }, 60, 16).SetFillWidth(false);
 
+            // 改名时盖在预设按钮的位置上
+            renameInput = new InputWidget(116, 16, 7, "", 0, MixPresets.MAX_NAME,
+                (text, pos, c) => MixPresets.IsNameChar(c) ? c : '\0',
+                onBegin: null,
+                onLive: null,
+                onCommit: EndRename,
+                onCancel: () => EndRename(null));
+            renameInput.SetVisible(false);
+
             var mixTotalLabel = new StaticLabelWidget(26, 18, 6, HorizontalAlignmentOptions.Left);
             mixTotalLabel.Set(Loc.T("ui_mix_total"), MachineryStyle.VALUE_TEXT);
             var mixTotalInput = new NumberInputWidget(88, 18, 7, "mL", 12,
@@ -612,6 +636,7 @@ namespace HypertechFluidSplitter
 
             var mixPage = new FixedPage(OP_W, 196)
                 .Add(presetBtn, 0, 2)
+                .Add(renameInput, 0, 2)
                 .Add(addLiquidBtn, 120, 2)
                 .Add(mixTotalLabel, 0, 21)
                 .Add(mixTotalInput, 28, 21)
@@ -657,10 +682,27 @@ namespace HypertechFluidSplitter
                     TryPourMix(machine, batterySlot, outSlot, mix);
                 });
             }, 76, 16).SetFillWidth(false);
-            var mixSaveBtn = new MachineryButton(Loc.T("ui_mix_save"), () =>
+            // 选中自己存的、没改动过的预设时，这个按钮用来改名
+            string saveBtnLabel = "";
+            var mixSaveBtn = new MachineryButton("", () =>
             {
                 if (machine == null) return;
                 EnsureMix();
+                if (renaming)
+                {
+                    EndRename(null);
+                    return;
+                }
+                if (CanRenamePreset())
+                {
+                    // 点按钮来确认时，按下的瞬间输入框已经收起，这一下不能又把它打开
+                    if (Time.unscaledTime - renameEndedAt < 0.5f) return;
+                    renaming = true;
+                    refreshUi?.Invoke(true);
+                    renameInput.Set(MixPresets.CustomName(mix.PresetKey, machine), MachineryStyle.VALUE_TEXT);
+                    renameInput.Focus();
+                    return;
+                }
                 string key = MixPresets.SaveNew(machine, mix);
                 if (key == null) return;
                 EditMix(m => { m.PresetKey = key; m.Modified = false; }, commit: true, partsChanged: false);
@@ -764,13 +806,21 @@ namespace HypertechFluidSplitter
                 exportBtn.SetDisabled(!ready);
             }
 
+            bool CanRenamePreset() => !mix.Modified && MixPresets.IsSaved(mix.PresetKey);
+
             void RefreshMixPage(SplitterTank t, GameItem outItem, int outFree, bool hasPower)
             {
                 EnsureMix();
                 long[] amounts = mix.ComputeAmounts();
 
-                string presetLabel = Loc.T("ui_mix_preset_fmt", MixPresets.DisplayName(mix.PresetKey) + (mix.Modified ? " *" : ""));
-                if (!string.Equals(presetLabel, presetBtnLabel, StringComparison.Ordinal))
+                renameInput.SetVisible(renaming);
+                if (presetBtn.handler.gameObject.activeSelf == renaming) presetBtn.handler.gameObject.SetActive(!renaming);
+
+                // 名字太长时省掉「预设：」，免得超出按钮
+                string presetName = MixPresets.DisplayName(mix.PresetKey, machine);
+                string presetLabel = (presetName.Length > 9 && MixPresets.IsSaved(mix.PresetKey)
+                    ? presetName : Loc.T("ui_mix_preset_fmt", presetName)) + (mix.Modified ? " *" : "");
+                if (!renaming && !string.Equals(presetLabel, presetBtnLabel, StringComparison.Ordinal))
                 {
                     presetBtnLabel = presetLabel;
                     presetBtn.SetText(presetLabel);
@@ -812,7 +862,13 @@ namespace HypertechFluidSplitter
                 mixPourBtn.SetDisabled(!check.Ok || !hasPower);
                 addLiquidBtn.SetDisabled(mix.Parts.Count >= MIX_ROWS || t.Layers.Count == 0);
                 mixMaxBtn.SetDisabled(mix.Parts.Count == 0);
-                mixSaveBtn.SetDisabled(mix.Parts.Count == 0 || !mix.Modified || MixPresets.LoadSaved(machine).Count >= MixPresets.MAX_SAVED);
+                string saveLabel = Loc.T(renaming ? "ui_mix_rename_ok" : CanRenamePreset() ? "ui_mix_rename" : "ui_mix_save");
+                if (!string.Equals(saveLabel, saveBtnLabel, StringComparison.Ordinal))
+                {
+                    saveBtnLabel = saveLabel;
+                    mixSaveBtn.SetText(saveLabel);
+                }
+                mixSaveBtn.SetDisabled(!CanRenamePreset() && (mix.Parts.Count == 0 || !mix.Modified || MixPresets.LoadSaved(machine).Count >= MixPresets.MAX_SAVED));
                 mixDeleteBtn.SetDisabled(!MixPresets.IsSaved(mix.PresetKey));
             }
 
@@ -1342,7 +1398,7 @@ namespace HypertechFluidSplitter
                 entries.Add(new PopupEntry
                 {
                     Id = key,
-                    Title = MixPresets.DisplayName(key),
+                    Title = MixPresets.DisplayName(key, machine),
                     Detail = detail.ToString(),
                     Status = missing == null ? "" : Loc.T("status_missing_input", missing),
                     Selected = current.PresetKey == key

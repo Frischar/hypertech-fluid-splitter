@@ -233,6 +233,7 @@ namespace HypertechFluidSplitter
         public const string DEFAULT_KEY = "w5"; // 沟渠水
         public const int WATER_COUNT = 6;
         public const int MAX_SAVED = 20;
+        public const int MAX_NAME = 12;
         private const string WATER_PREFIX = "w";
         private const string SAVED_PREFIX = "c";
 
@@ -250,12 +251,12 @@ namespace HypertechFluidSplitter
                 && int.TryParse(key.Substring(prefix.Length), NumberStyles.None, CultureInfo.InvariantCulture, out id);
         }
 
-        public static string DisplayName(string key)
+        public static string DisplayName(string key, GameItem machine)
         {
             if (TryParseId(key, WATER_PREFIX, out int grade) && grade < WATER_COUNT)
                 return WaterFeatureHelper.GetWaterDisplayName((int)Math.Round(WaterShare[grade] * 10000.0));
             if (TryParseId(key, SAVED_PREFIX, out int id))
-                return Loc.T("ui_mix_saved_fmt", id);
+                return LoadNames(machine).TryGetValue(id, out string name) ? name : Loc.T("ui_mix_saved_fmt", id);
             return Loc.T("ui_mix_blank");
         }
 
@@ -334,6 +335,7 @@ namespace HypertechFluidSplitter
             while (saved.ContainsKey(id)) id++;
             saved[id] = new List<MixPart>(mix.Parts);
             StoreSaved(machine, saved);
+            SetName(machine, id, "");
             return SAVED_PREFIX + id.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -342,6 +344,69 @@ namespace HypertechFluidSplitter
             if (!TryParseId(key, SAVED_PREFIX, out int id)) return;
             SortedDictionary<int, List<MixPart>> saved = LoadSaved(machine);
             if (saved.Remove(id)) StoreSaved(machine, saved);
+            SetName(machine, id, "");
+        }
+
+        // ---------- 预设的名字：编号=名字|编号=…，没改过名的不存 ----------
+
+        // 分隔符不能进存档，尖括号会被当成富文本标记，表情符号字体里没有
+        public static bool IsNameChar(char c) =>
+            !char.IsControl(c) && !char.IsSurrogate(c) && c != '|' && c != '=' && c != '<' && c != '>';
+
+        public static string CleanName(string name)
+        {
+            var sb = new StringBuilder();
+            foreach (char c in name ?? "")
+            {
+                if (IsNameChar(c)) sb.Append(c);
+            }
+            string clean = sb.ToString().Trim();
+            return clean.Length > MAX_NAME ? clean.Substring(0, MAX_NAME).Trim() : clean;
+        }
+
+        private static SortedDictionary<int, string> LoadNames(GameItem machine)
+        {
+            var names = new SortedDictionary<int, string>();
+            string raw = machine?.GetTagReadonly(Ids.TAG_MIX_PRESET_NAMES_STR).GetString();
+            if (string.IsNullOrEmpty(raw)) return names;
+            foreach (string entry in raw.Split('|'))
+            {
+                int eq = entry.IndexOf('=');
+                if (eq <= 0 || !int.TryParse(entry.Substring(0, eq), NumberStyles.None, CultureInfo.InvariantCulture, out int id)) continue;
+                string name = CleanName(entry.Substring(eq + 1));
+                if (name.Length > 0) names[id] = name;
+            }
+            return names;
+        }
+
+        private static void SetName(GameItem machine, int id, string name)
+        {
+            SortedDictionary<int, string> names = LoadNames(machine);
+            names.TryGetValue(id, out string old);
+            if (string.Equals(old ?? "", name, StringComparison.Ordinal)) return;
+            if (name.Length > 0) names[id] = name;
+            else names.Remove(id);
+
+            var sb = new StringBuilder();
+            foreach (KeyValuePair<int, string> kv in names)
+            {
+                if (sb.Length > 0) sb.Append('|');
+                sb.Append(kv.Key.ToString(CultureInfo.InvariantCulture)).Append('=').Append(kv.Value);
+            }
+            string raw = sb.ToString();
+            machine.ModifyTag(Ids.TAG_MIX_PRESET_NAMES_STR, s => s.Enable().SetString(raw), skipValidate: true);
+            machine.SyncModifiedState();
+        }
+
+        // 玩家起的名字；没改过名时为空
+        public static string CustomName(string key, GameItem machine) =>
+            TryParseId(key, SAVED_PREFIX, out int id) && LoadNames(machine).TryGetValue(id, out string name) ? name : "";
+
+        // 留空则恢复默认名字
+        public static void Rename(string key, GameItem machine, string name)
+        {
+            if (TryParseId(key, SAVED_PREFIX, out int id) && LoadSaved(machine).ContainsKey(id))
+                SetName(machine, id, CleanName(name));
         }
 
         public static string SavedKey(int id) => SAVED_PREFIX + id.ToString(CultureInfo.InvariantCulture);

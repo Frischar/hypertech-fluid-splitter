@@ -47,6 +47,8 @@ ui_mix_total,总量
 ui_mix_pour,调配倒出
 ui_mix_save,存为预设
 ui_mix_delete,删预设
+ui_mix_rename,改名
+ui_mix_rename_ok,确定
 ui_mix_purity_fmt,{0} {1}
 ui_mix_purity_after_fmt,倒入后：{0} {1}
 ui_btn_select_recipe,选择配方

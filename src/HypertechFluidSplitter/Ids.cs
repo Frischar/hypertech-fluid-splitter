@@ -26,6 +26,7 @@ namespace HypertechFluidSplitter
         public const string TAG_LOSSLESS_BOOL = "HFS_LOSSLESS_BOOL";         // 分流器已装无损模组，不再消耗万能溶剂
         public const string TAG_MIX_STR = "HFS_MIX_STR";                     // 调配页当前的配方
         public const string TAG_MIX_PRESETS_STR = "HFS_MIX_PRESETS_STR";     // 玩家存在这台机器上的调配预设
+        public const string TAG_MIX_PRESET_NAMES_STR = "HFS_MIX_PRESET_NAMES_STR"; // 上面那些预设的自定义名字
 
         // 随存档保存的模组数据：必出的那一台分流器是否已经上过柜台
         public const string DATA_FIRST_SPLITTER_DONE = "first_splitter_done";

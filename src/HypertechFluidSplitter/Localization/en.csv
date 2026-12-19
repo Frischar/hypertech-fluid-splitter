@@ -47,6 +47,8 @@ ui_mix_total,Total
 ui_mix_pour,Pour Mix
 ui_mix_save,Save
 ui_mix_delete,Delete
+ui_mix_rename,Rename
+ui_mix_rename_ok,OK
 ui_mix_purity_fmt,{0} {1}
 ui_mix_purity_after_fmt,After pour: {0} {1}
 ui_btn_select_recipe,Select Recipe

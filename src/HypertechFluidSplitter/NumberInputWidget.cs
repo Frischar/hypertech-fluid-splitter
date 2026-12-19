@@ -48,9 +48,39 @@ namespace HypertechFluidSplitter
         public int YClamp(int y) => 0;
     }
 
-    // 数字输入框。输入过程中实时回调；回车或点别处算确认；内容没变或无法识别时还原。
-    // 兼容中文输入法：全角数字、句号会自动转成半角。
-    internal sealed class NumberInputWidget : PixelElement, MachineryWidget
+    // 数字输入框。无法识别的内容算取消。兼容中文输入法：全角数字、句号会自动转成半角。
+    internal sealed class NumberInputWidget : InputWidget
+    {
+        public NumberInputWidget(
+            int width, int height, int fontSize, string suffix, int suffixWidth,
+            Action onBegin, Action<double> onLive, Action<double> onCommit, Action onCancel)
+            : base(width, height, fontSize, suffix, suffixWidth, 12, FilterChar, onBegin,
+                onLive: t => { if (TryParse(t, out double v)) onLive?.Invoke(v); },
+                onCommit: t =>
+                {
+                    if (TryParse(t, out double v)) onCommit?.Invoke(v);
+                    else onCancel?.Invoke();
+                },
+                onCancel: onCancel)
+        {
+        }
+
+        private static char FilterChar(string text, int pos, char c)
+        {
+            if (c >= '０' && c <= '９') c = (char)(c - '０' + '0');
+            if (c == '。' || c == '．' || c == '，' || c == ',' || c == '、') c = '.';
+            if (c >= '0' && c <= '9') return c;
+            if (c == '.' && (text == null || text.IndexOf('.') < 0)) return c;
+            return '\0';
+        }
+
+        private static bool TryParse(string text, out double value) =>
+            double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
+            && value >= 0.0 && !double.IsInfinity(value) && !double.IsNaN(value);
+    }
+
+    // 单行输入框。输入过程中实时回调；回车或点别处算确认；内容没变算取消。
+    internal class InputWidget : PixelElement, MachineryWidget
     {
         private const int INSET = 2;
         private const int PAD = 4;
@@ -69,8 +99,8 @@ namespace HypertechFluidSplitter
         private readonly TMP_InputField input;
 
         private readonly Action onBegin;
-        private readonly Action<double> onLive;
-        private readonly Action<double> onCommit;
+        private readonly Action<string> onLive;
+        private readonly Action<string> onCommit;
         private readonly Action onCancel;
 
         private string textAtFocus = "";
@@ -84,9 +114,10 @@ namespace HypertechFluidSplitter
         public TreeNodeRender inner => handler;
         public bool fillWidth => false;
 
-        public NumberInputWidget(
+        public InputWidget(
             int width, int height, int fontSize, string suffix, int suffixWidth,
-            Action onBegin, Action<double> onLive, Action<double> onCommit, Action onCancel)
+            int maxLength, TMP_InputField.OnValidateInput filter,
+            Action onBegin, Action<string> onLive, Action<string> onCommit, Action onCancel)
         {
             fixedWidth = width;
             fixedHeight = height;
@@ -96,7 +127,7 @@ namespace HypertechFluidSplitter
             this.onCommit = onCommit;
             this.onCancel = onCancel;
 
-            handler = TreeNodeRender.Instantiate(this, "HfsNumberInput");
+            handler = TreeNodeRender.Instantiate(this, "HfsInput");
 
             frame = TreeNodeRender.Instantiate().SetParent(handler);
             MachineryStyle.SetSliced(frame, MachineryStyle.BevelFrame);
@@ -131,7 +162,7 @@ namespace HypertechFluidSplitter
             input.fontAsset = textNode.text.font;
             input.pointSize = fontSize;
             input.lineType = TMP_InputField.LineType.SingleLine;
-            input.characterLimit = 12;
+            input.characterLimit = maxLength;
             input.richText = false;
             input.customCaretColor = true;
             input.caretColor = MachineryStyle.TAB_TEXT_HOVER;
@@ -140,25 +171,18 @@ namespace HypertechFluidSplitter
             Navigation nav = input.navigation;
             nav.mode = Navigation.Mode.None;
             input.navigation = nav;
-            input.onValidateInput = FilterChar;
+            input.onValidateInput = filter;
             input.onSelect.AddListener(_ => Begin());
             input.onValueChanged.AddListener(Live);
             input.onEndEdit.AddListener(End);
             cavity.gameObject.SetActive(true);
         }
 
-        private static char FilterChar(string text, int pos, char c)
+        public void Focus()
         {
-            if (c >= '０' && c <= '９') c = (char)(c - '０' + '0');
-            if (c == '。' || c == '．' || c == '，' || c == ',' || c == '、') c = '.';
-            if (c >= '0' && c <= '9') return c;
-            if (c == '.' && (text == null || text.IndexOf('.') < 0)) return c;
-            return '\0';
+            input.Select();
+            input.ActivateInputField();
         }
-
-        private static bool TryParse(string text, out double value) =>
-            double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
-            && value >= 0.0 && !double.IsInfinity(value) && !double.IsNaN(value);
 
         private void Begin()
         {
@@ -172,7 +196,7 @@ namespace HypertechFluidSplitter
 
         private void Live(string text)
         {
-            if (editing && TryParse(text, out double v)) onLive?.Invoke(v);
+            if (editing) onLive?.Invoke(text);
         }
 
         private void End(string text)
@@ -180,8 +204,8 @@ namespace HypertechFluidSplitter
             if (!editing) return;
             editing = false;
             cavity.image.color = CavityNormal;
-            if (!string.Equals(text, textAtFocus, StringComparison.Ordinal) && TryParse(text, out double v))
-                onCommit?.Invoke(v);
+            if (!string.Equals(text, textAtFocus, StringComparison.Ordinal))
+                onCommit?.Invoke(text);
             else
                 onCancel?.Invoke();
         }
