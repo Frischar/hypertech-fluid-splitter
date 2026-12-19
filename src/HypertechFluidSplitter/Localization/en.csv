@@ -24,8 +24,8 @@ tank_tip_title_bottom,[Bottom] {0}
 tank_tip_title_layer,Layer #{0}: {1}
 tank_tip_vol,{0} ({1}%)
 
-ui_panel_io,In / Out
 ui_panel_tank,Stratified Tank
+ui_panel_io,In / Out
 ui_panel_ops,Operations
 ui_slot_in,In
 ui_slot_out,Out

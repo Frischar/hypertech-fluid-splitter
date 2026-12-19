@@ -24,8 +24,8 @@ tank_tip_title_bottom,[底层] {0}
 tank_tip_title_layer,第 {0} 层：{1}
 tank_tip_vol,{0}（{1}%）
 
-ui_panel_io,进出
 ui_panel_tank,分层储罐
+ui_panel_io,进出
 ui_panel_ops,操作
 ui_slot_in,倒入
 ui_slot_out,导出

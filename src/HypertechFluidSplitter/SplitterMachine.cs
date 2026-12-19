@@ -297,6 +297,8 @@ namespace HypertechFluidSplitter
         {
             GameItem machine = null;
             PixelWindow window = null;
+            MachineryPanel[] panels = null;
+            int fittedTab = -1; // 窗口尺寸目前贴合的是哪一页
             bool busy = false;
             string lastStateSig = null;
             float lastSolventFill = -1f;
@@ -327,19 +329,18 @@ namespace HypertechFluidSplitter
             var pageText = new StaticLabelWidget(80, 14, 6, HorizontalAlignmentOptions.Center);
             TankVisualWidget tankWidget = null;
 
-            // --- 进出列：倒入、导出两个槽位常驻，导出页与调配页共用同一个导出槽 ---
+            // --- 倒入、导出两个槽位常驻，导出页与调配页共用同一个导出槽 ---
             const int IO_COL_W = 86;
             var inHeaderText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
             var inStatusText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
             var outHeaderText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
-            var solventLabel = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
-            var solventBar = new MachineryProgressBar(0f, IO_COL_W).SetColor(ColSolventBar);
+            var solventLabel = new StaticLabelWidget(IO_COL_W * 2 + 8, 10, 6, HorizontalAlignmentOptions.Left);
+            var solventBar = new MachineryProgressBar(0f, IO_COL_W * 2 + 8).SetColor(ColSolventBar);
             inHeaderText.Set(Loc.T("ui_slot_in"), MachineryStyle.VALUE_TEXT);
             outHeaderText.Set(Loc.T("ui_slot_out"), MachineryStyle.VALUE_TEXT);
 
-            // --- 操作列：导出 / 调配 / 合成 三页，尺寸固定，切页时窗口不跳动 ---
-            const int OP_W = 204;
-            const int OP_H = 218;
+            // --- 操作列（第四列）：导出 / 调配 / 合成三页，窗口高度跟着当前页走 ---
+            const int OP_W = IO_COL_W * 2 + 8; // 180
 
             Action<bool> refreshUi = null;
             bool opened = false; // 窗口打开过才刷新调配页，避免游戏启动阶段过早读取液体名称
@@ -499,18 +500,28 @@ namespace HypertechFluidSplitter
                 .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start);
 
-            // 槽位顺序必须保持「电池、倒入、导出」，旧存档按这个顺序还原槽里的物品
-            var ioCol = new MachineryStack(vertical: true, gap: 3)
+            // 倒入、导出左右并排。槽位顺序必须保持「电池、倒入、导出」，旧存档按这个顺序还原槽里的物品。
+            // SetStretch 指向文字，是为了不让原版把多余的高度全塞给槽位、把槽位拉长。
+            var inCol = new MachineryStack(vertical: true, gap: 3)
                 .Add(inHeaderText)
                 .Add(MachineHelper.WrapInIntake(inSlot))
                 .Add(inStatusText)
-                .Add(outHeaderText)
-                .Add(MachineHelper.WrapInIntake(outSlot))
-                .Add(solventLabel)
-                .Add(solventBar)
                 .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start)
-                .SetStretch(solventLabel);
+                .SetStretch(inStatusText);
+
+            var outCol = new MachineryStack(vertical: true, gap: 3)
+                .Add(outHeaderText)
+                .Add(MachineHelper.WrapInIntake(outSlot))
+                .SetAlign(MachineryStack.Align.Center)
+                .SetMainAlign(MachineryStack.Align.Start)
+                .SetStretch(outHeaderText);
+
+            var ioRow = new MachineryStack(vertical: false, gap: 8)
+                .Add(inCol)
+                .Add(outCol)
+                .SetAlign(MachineryStack.Align.Start)
+                .SetMainAlign(MachineryStack.Align.Center);
 
             // ---------- 导出页 ----------
             void SetExportWant(double ml)
@@ -520,8 +531,7 @@ namespace HypertechFluidSplitter
                 refreshUi?.Invoke(true);
             }
 
-            var exportNameText = new StaticLabelWidget(OP_W, 16, 9, HorizontalAlignmentOptions.Left);
-            var exportInput = new NumberInputWidget(136, 28, 14, "mL", 20,
+            var exportInput = new NumberInputWidget(116, 18, 7, "mL", 12,
                 onBegin: () => { exportMaxSnap = exportMax; exportWantSnap = exportWantUl; },
                 onLive: SetExportWant,
                 onCommit: SetExportWant,
@@ -535,7 +545,7 @@ namespace HypertechFluidSplitter
             {
                 exportMax = true;
                 refreshUi?.Invoke(true);
-            }, 62, 28).SetFillWidth(false);
+            }, 60, 18).SetFillWidth(false);
             var exportSlider = new MachinerySlider(1f, OP_W).SetFillWidth(false);
             exportSlider.onChanged = v =>
             {
@@ -543,21 +553,20 @@ namespace HypertechFluidSplitter
                 exportWantUl = exportMax ? exportLimitUl : SnapAmount((long)(exportLimitUl * (double)v), exportLimitUl);
                 refreshUi?.Invoke(true);
             };
-            var exportLimitText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Right);
-            var outStatusText = new StaticLabelWidget(OP_W, 12, 7, HorizontalAlignmentOptions.Center);
+            var exportLimitText = new StaticLabelWidget(64, 10, 6, HorizontalAlignmentOptions.Left);
+            var outStatusText = new StaticLabelWidget(114, 10, 6, HorizontalAlignmentOptions.Right);
             var exportBtn = new MachineryButton(Loc.T("ui_btn_export"), () =>
             {
                 RunSafely(() => TryExportBottom(machine, batterySlot, outSlot, exportMax ? long.MaxValue : exportWantUl));
-            }, OP_W, 24).SetFillWidth(false);
+            }, OP_W, 16).SetFillWidth(false);
 
-            var exportPage = new FixedPage(OP_W, OP_H)
-                .Add(exportNameText, 0, 4)
-                .Add(exportInput, 0, 24)
-                .Add(exportMaxBtn, 142, 24)
-                .Add(exportSlider, 0, 60)
-                .Add(exportLimitText, 0, 72)
-                .Add(outStatusText, 0, 88)
-                .Add(exportBtn, 0, 106);
+            var exportPage = new FixedPage(OP_W, 68)
+                .Add(exportInput, 0, 2)
+                .Add(exportMaxBtn, 120, 2)
+                .Add(exportSlider, 0, 25)
+                .Add(exportLimitText, 0, 36)
+                .Add(outStatusText, 66, 36)
+                .Add(exportBtn, 0, 50);
 
             // ---------- 调配页 ----------
             string presetBtnLabel = "";
@@ -573,7 +582,7 @@ namespace HypertechFluidSplitter
                         m.Modified = false;
                         if (m.TotalUl <= 0L) m.TotalUl = MixRecipe.DEFAULT_TOTAL_UL;
                     }, commit: true, partsChanged: false));
-            }, 138, 20).SetFillWidth(false);
+            }, 116, 16).SetFillWidth(false);
             var addLiquidBtn = new MachineryButton(Loc.T("ui_mix_add"), () =>
             {
                 if (machine == null) return;
@@ -582,11 +591,11 @@ namespace HypertechFluidSplitter
                 if (entries.Count == 0) return;
                 OpenPopup(machine, Loc.T("ui_mix_popup_liquid"), entries, id =>
                     EditMix(m => m.AddPart(id), commit: true));
-            }, 62, 20).SetFillWidth(false);
+            }, 60, 16).SetFillWidth(false);
 
-            var mixTotalLabel = new StaticLabelWidget(34, 24, 8, HorizontalAlignmentOptions.Left);
+            var mixTotalLabel = new StaticLabelWidget(26, 18, 6, HorizontalAlignmentOptions.Left);
             mixTotalLabel.Set(Loc.T("ui_mix_total"), MachineryStyle.VALUE_TEXT);
-            var mixTotalInput = new NumberInputWidget(102, 24, 12, "mL", 18,
+            var mixTotalInput = new NumberInputWidget(88, 18, 7, "mL", 12,
                 onBegin: BeginMixEdit,
                 onLive: v => EditMix(m => m.SetTotal(MlToUl(v)), commit: false, partsChanged: false),
                 onCommit: v => EditMix(m => m.SetTotal(MlToUl(v)), commit: true, partsChanged: false),
@@ -599,18 +608,18 @@ namespace HypertechFluidSplitter
                 long free = IsLiquidContainer(c) ? WaterHelper.GetFreeCapacity(c) : long.MaxValue;
                 long max = mix.MaxTotalUl(SplitterTank.LoadFrom(machine), free);
                 if (max > 0L) EditMix(m => m.SetTotal(max), commit: true, partsChanged: false);
-            }, 62, 24).SetFillWidth(false);
+            }, 60, 18).SetFillWidth(false);
 
-            var mixPage = new FixedPage(OP_W, OP_H)
+            var mixPage = new FixedPage(OP_W, 196)
                 .Add(presetBtn, 0, 2)
-                .Add(addLiquidBtn, 142, 2)
-                .Add(mixTotalLabel, 0, 25)
-                .Add(mixTotalInput, 36, 25)
-                .Add(mixMaxBtn, 142, 25);
+                .Add(addLiquidBtn, 120, 2)
+                .Add(mixTotalLabel, 0, 21)
+                .Add(mixTotalInput, 28, 21)
+                .Add(mixMaxBtn, 120, 21);
 
             const int MIX_ROWS = MixRecipe.MAX_PARTS;
-            const int MIX_ROW_Y = 52;
-            const int MIX_ROW_STEP = 17;
+            const int MIX_ROW_Y = 43;
+            const int MIX_ROW_STEP = 16;
             var rowNames = new StaticLabelWidget[MIX_ROWS];
             var rowPercents = new NumberInputWidget[MIX_ROWS];
             var rowAmounts = new NumberInputWidget[MIX_ROWS];
@@ -619,26 +628,26 @@ namespace HypertechFluidSplitter
             {
                 int row = i;
                 int y = MIX_ROW_Y + row * MIX_ROW_STEP;
-                rowNames[row] = new StaticLabelWidget(60, 16, 7, HorizontalAlignmentOptions.Left);
-                rowPercents[row] = new NumberInputWidget(58, 16, 8, "%", 8,
+                rowNames[row] = new StaticLabelWidget(48, 15, 6, HorizontalAlignmentOptions.Left);
+                rowPercents[row] = new NumberInputWidget(54, 15, 7, "%", 7,
                     onBegin: BeginMixEdit,
                     onLive: v => EditMix(m => m.SetPercent(row, v), commit: false),
                     onCommit: v => EditMix(m => m.SetPercent(row, v), commit: true),
                     onCancel: CancelMixEdit);
-                rowAmounts[row] = new NumberInputWidget(66, 16, 8, "mL", 12,
+                rowAmounts[row] = new NumberInputWidget(60, 15, 7, "mL", 11,
                     onBegin: BeginMixEdit,
                     onLive: v => EditMix(m => m.SetAmount(row, MlToUl(v)), commit: false),
                     onCommit: v => EditMix(m => m.SetAmount(row, MlToUl(v)), commit: true),
                     onCancel: CancelMixEdit);
-                rowDeletes[row] = new MachineryButton("x", () => EditMix(m => m.RemovePart(row), commit: true), 16, 16)
+                rowDeletes[row] = new MachineryButton("x", () => EditMix(m => m.RemovePart(row), commit: true), 15, 15)
                     .SetFillWidth(false);
                 mixPage.Add(rowNames[row], 0, y)
-                    .Add(rowPercents[row], 61, y)
-                    .Add(rowAmounts[row], 120, y)
-                    .Add(rowDeletes[row], 188, y);
+                    .Add(rowPercents[row], 49, y)
+                    .Add(rowAmounts[row], 104, y)
+                    .Add(rowDeletes[row], 165, y);
             }
 
-            var mixPurityText = new StaticLabelWidget(OP_W, 12, 8, HorizontalAlignmentOptions.Center);
+            var mixPurityText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Center);
             var mixStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Center);
             var mixPourBtn = new MachineryButton(Loc.T("ui_mix_pour"), () =>
             {
@@ -647,7 +656,7 @@ namespace HypertechFluidSplitter
                     EnsureMix();
                     TryPourMix(machine, batterySlot, outSlot, mix);
                 });
-            }, 88, 20).SetFillWidth(false);
+            }, 76, 16).SetFillWidth(false);
             var mixSaveBtn = new MachineryButton(Loc.T("ui_mix_save"), () =>
             {
                 if (machine == null) return;
@@ -655,55 +664,78 @@ namespace HypertechFluidSplitter
                 string key = MixPresets.SaveNew(machine, mix);
                 if (key == null) return;
                 EditMix(m => { m.PresetKey = key; m.Modified = false; }, commit: true, partsChanged: false);
-            }, 62, 20).SetFillWidth(false);
+            }, 52, 16).SetFillWidth(false);
             var mixDeleteBtn = new MachineryButton(Loc.T("ui_mix_delete"), () =>
             {
                 if (machine == null) return;
                 EnsureMix();
                 MixPresets.Delete(machine, mix.PresetKey);
                 EditMix(m => m.PresetKey = MixPresets.KEY_BLANK, commit: true);
-            }, 48, 20).SetFillWidth(false);
-            mixPage.Add(mixPurityText, 0, 173)
-                .Add(mixStatusText, 0, 186)
-                .Add(mixPourBtn, 0, 198)
-                .Add(mixSaveBtn, 91, 198)
-                .Add(mixDeleteBtn, 156, 198);
+            }, 48, 16).SetFillWidth(false);
+            mixPage.Add(mixPurityText, 0, 156)
+                .Add(mixStatusText, 0, 167)
+                .Add(mixPourBtn, 0, 179)
+                .Add(mixSaveBtn, 78, 179)
+                .Add(mixDeleteBtn, 132, 179);
 
             // ---------- 合成页 ----------
-            var recipeNameText = new StaticLabelWidget(OP_W, 14, 9, HorizontalAlignmentOptions.Left);
-            var recipeStatusText = new StaticLabelWidget(OP_W, 12, 7, HorizontalAlignmentOptions.Left);
+            var recipeNameText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
+            var recipeStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
             var selectRecipeBtn = new MachineryButton(Loc.T("ui_btn_select_recipe"), () =>
             {
                 if (machine == null) return;
                 OpenRecipePopup(machine, () => refreshUi?.Invoke(true));
-            }, OP_W, 20).SetFillWidth(false);
+            }, 88, 16).SetFillWidth(false);
             var synthBtn = new MachineryButton(Loc.T("ui_btn_synthesize"), () =>
             {
                 RunSafely(() => TrySynthesize(machine, batterySlot));
-            }, OP_W, 24).SetFillWidth(false);
-            var synthPage = new FixedPage(OP_W, OP_H)
-                .Add(selectRecipeBtn, 0, 4)
-                .Add(recipeNameText, 0, 32)
-                .Add(recipeStatusText, 0, 50)
-                .Add(synthBtn, 0, 68);
+            }, 88, 16).SetFillWidth(false);
+
+            var synthPage = new FixedPage(OP_W, 46)
+                .Add(selectRecipeBtn, 0, 2)
+                .Add(synthBtn, 92, 2)
+                .Add(recipeNameText, 0, 22)
+                .Add(recipeStatusText, 0, 34);
 
             var opTabs = new MachineryTabs();
             opTabs.AddTab(Loc.T("ui_tab_export"), exportPage);
             opTabs.AddTab(Loc.T("ui_tab_mix"), mixPage);
             opTabs.AddTab(Loc.T("ui_tab_synth"), synthPage);
+            opTabs.onChanged = _ => FitWindow();
+
+            var ioStack = new MachineryStack(vertical: true, gap: 3)
+                .Add(ioRow)
+                .Add(solventLabel)
+                .Add(solventBar)
+                .SetAlign(MachineryStack.Align.Center)
+                .SetMainAlign(MachineryStack.Align.Start);
+
+            // 标签页外面套一层，矮的页面才会靠上摆放；直接放进面板会被原版拉高、内容居中
+            var opStack = new MachineryStack(vertical: true, gap: 0)
+                .Add(opTabs)
+                .SetAlign(MachineryStack.Align.Center)
+                .SetMainAlign(MachineryStack.Align.Start);
+
+            // 原版面板只会撑大、不会缩小。换页后从里到外把撑大的尺寸清掉再重排，窗口才会贴合当前页。
+            void FitWindow()
+            {
+                if (window?.handler == null || panels == null) return;
+                fittedTab = opTabs.selected;
+                opTabs.ResizePixels(0, 0);
+                foreach (MachineryPanel panel in panels)
+                {
+                    panel.content.ResizePixels(0, 0);
+                    panel.ResizePixels(0, 0);
+                }
+                window.Validate();
+                if (window.handler.gameObject.activeInHierarchy) window.FixBounds();
+            }
 
             void RefreshExportPage(SplitterTank t, GameItem outItem, int outFree, bool hasPower)
             {
                 long limit = outFree > 0 ? ComputeExportAmountUl(t, outFree) : 0L;
                 exportLimitUl = limit;
                 long amount = exportMax ? limit : Math.Min(exportWantUl, limit);
-
-                if (t.Layers.Count == 0)
-                    exportNameText.Set(Loc.T("tank_empty"), ColInfo);
-                else
-                    exportNameText.Set(Loc.T("ui_inspect_bottom_fmt",
-                        Loc.LiquidName(t.Layers[0].LiquidId),
-                        SplitterTank.FormatVolume(t.Layers[0].AmountUl)), ColBottom);
 
                 exportInput.Set(FormatMl(limit > 0L || exportMax ? amount : exportWantUl), MachineryStyle.VALUE_TEXT);
                 // 原版滑块的 SetDisabled 会中断正在进行的拖动，只在状态真的变化时调用
@@ -793,6 +825,9 @@ namespace HypertechFluidSplitter
                     lastStateSig = null;
                     return;
                 }
+
+                // 游戏恢复上次停留的页面时不会触发 onChanged，在这里补一次
+                if (opened && fittedTab != opTabs.selected) FitWindow();
 
                 string rawLayers = machine.GetTagReadonly(Ids.TAG_LAYERS_STR).GetString() ?? "";
                 int upgrades = Math.Max(0, machine.GetTagReadonly(Ids.TAG_UPGRADES_INT).GetInt());
@@ -925,15 +960,19 @@ namespace HypertechFluidSplitter
                 }
             };
 
-            window = MachineHelper.CreateMachineryWindow(true,
+            panels = new[]
+            {
                 MachineHelper.PowerPanel(batterySlot),
-                MachineHelper.Panel(Loc.T("ui_panel_io"), ioCol, "io"),
                 MachineHelper.Panel(Loc.T("ui_panel_tank"), tankCol, "tank"),
-                MachineHelper.Panel(Loc.T("ui_panel_ops"), opTabs, "ops"));
+                MachineHelper.Panel(Loc.T("ui_panel_io"), ioStack, "io"),
+                MachineHelper.Panel(Loc.T("ui_panel_ops"), opStack, "ops")
+            };
+            window = MachineHelper.CreateMachineryWindow(true, panels);
 
             window.openCallback = (Action)Delegate.Combine(window.openCallback, (Action)(() =>
             {
                 opened = true;
+                FitWindow();
                 refreshUi(true);
             }));
 

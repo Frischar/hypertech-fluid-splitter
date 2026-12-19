@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace HypertechFluidSplitter
 {
-    // 固定尺寸的页面容器：子控件按绝对坐标摆放，内容增减时窗口不会跟着忽大忽小。
+    // 标签页的页面容器：子控件按绝对坐标摆放，尺寸固定；没显示的页面高度算 0，窗口只贴合当前页。
     internal sealed class FixedPage : PixelElement, MachineryWidget
     {
         private readonly int fixedWidth;
@@ -14,7 +14,7 @@ namespace HypertechFluidSplitter
 
         public bool canResize => false;
         public int widthPixels => fixedWidth;
-        public int heightPixels => fixedHeight;
+        public int heightPixels => handler.gameObject.activeSelf ? fixedHeight : 0;
         public TreeNodeRender handler { get; private set; }
         public RectTransform rectTransform => handler.rectTransform;
         public TreeNodeRender inner { get; private set; }
