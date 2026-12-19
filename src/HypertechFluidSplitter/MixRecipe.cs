@@ -17,12 +17,13 @@ namespace HypertechFluidSplitter
         }
     }
 
-    // 一份调配方案：总量 + 各成分占比。占比之和恒为 1（没有成分时除外）。
+    // 一份调配方案：总量 + 各成分占比。各成分互不牵动，合计不到 100% 时不能倒出。
     public sealed class MixRecipe
     {
         public const int MAX_PARTS = 7;
         public const long DEFAULT_TOTAL_UL = 1_000_000L;
         private const double SHARE_SCALE = 1e12;
+        private const double COMPLETE_TOLERANCE = 0.0005; // 合计差 0.05% 以内算配满，如三个 33.33%
 
         public string PresetKey = MixPresets.KEY_BLANK;
         public bool Modified;
@@ -57,17 +58,35 @@ namespace HypertechFluidSplitter
                 SetShare(i, sum > 0.0 ? Math.Max(0.0, Parts[i].Share) / sum : 1.0 / Parts.Count);
         }
 
-        // 各成分的实际体积（uL）。先向下取整，零头按小数部分从大到小补齐，总和与总量完全相等。
+        public double ShareSum()
+        {
+            double sum = 0.0;
+            for (int i = 0; i < Parts.Count; i++) sum += Parts[i].Share;
+            return sum;
+        }
+
+        // 合计是否为 100%
+        public bool IsComplete => Math.Abs(ShareSum() - 1.0) <= COMPLETE_TOLERANCE;
+
+        // 各成分的实际体积（uL）。配满时先向下取整，零头按小数部分从大到小补齐，总和与总量完全相等；
+        // 没配满时各算各的。
         public long[] ComputeAmounts()
         {
             var amounts = new long[Parts.Count];
             if (Parts.Count == 0 || TotalUl <= 0L) return amounts;
 
+            if (!IsComplete)
+            {
+                for (int i = 0; i < Parts.Count; i++) amounts[i] = (long)Math.Round(TotalUl * Parts[i].Share);
+                return amounts;
+            }
+            double shareSum = ShareSum();
+
             var fraction = new double[Parts.Count];
             long used = 0L;
             for (int i = 0; i < Parts.Count; i++)
             {
-                double exact = TotalUl * Parts[i].Share;
+                double exact = TotalUl * (Parts[i].Share / shareSum);
                 amounts[i] = (long)Math.Floor(exact);
                 fraction[i] = exact - amounts[i];
                 used += amounts[i];
@@ -87,33 +106,13 @@ namespace HypertechFluidSplitter
         }
 
         // 改总量：占比不变，各成分等比缩放
-        public void SetTotal(long totalUl)
-        {
-            TotalUl = Math.Max(0L, totalUl);
-            Normalize();
-        }
+        public void SetTotal(long totalUl) => TotalUl = Math.Max(0L, totalUl);
 
-        // 改某一项的百分比：总量不变，其余成分按原来的相互比例分剩下的份额
+        // 改某一项的百分比：只动这一项，总量和其余成分都不变
         public void SetPercent(int index, double percent)
         {
             if (index < 0 || index >= Parts.Count) return;
-            if (Parts.Count == 1)
-            {
-                SetShare(0, 1.0);
-                return;
-            }
-            double p = Math.Max(0.0, Math.Min(1.0, percent / 100.0));
-            double others = 0.0;
-            for (int i = 0; i < Parts.Count; i++)
-            {
-                if (i != index) others += Parts[i].Share;
-            }
-            for (int i = 0; i < Parts.Count; i++)
-            {
-                if (i == index) continue;
-                SetShare(i, others > 0.0 ? Parts[i].Share / others * (1.0 - p) : (1.0 - p) / (Parts.Count - 1));
-            }
-            SetShare(index, p);
+            SetShare(index, Math.Min(1.0, percent / 100.0));
         }
 
         // 改某一项的体积：其余成分的体积不变，总量和百分比跟着变
@@ -140,30 +139,28 @@ namespace HypertechFluidSplitter
         {
             if (index < 0 || index >= Parts.Count) return;
             Parts.RemoveAt(index);
-            Normalize();
         }
 
         public void ReplaceParts(List<MixPart> parts)
         {
             Parts.Clear();
-            if (parts != null)
-            {
-                for (int i = 0; i < parts.Count && Parts.Count < MAX_PARTS; i++) Parts.Add(parts[i]);
-            }
-            Normalize();
+            if (parts == null) return;
+            for (int i = 0; i < parts.Count && Parts.Count < MAX_PARTS; i++) Parts.Add(parts[i]);
         }
 
-        // 在罐内存量、容器空位、溶剂三者限制下最多能倒多少；缺任何一种成分时为 0
+        // 在罐内存量、容器空位、溶剂三者限制下最多能倒多少；缺任何一种成分时为 0。
+        // 没配满时按各成分现有的相互比例估算。
         public long MaxTotalUl(SplitterTank tank, long containerFreeUl)
         {
-            if (tank == null || Parts.Count == 0 || containerFreeUl <= 0L) return 0L;
-            double limit = Math.Min((double)containerFreeUl, (double)tank.MaxRawUlBySolvent());
-            for (int i = 0; i < Parts.Count; i++)
-            {
-                if (Parts[i].Share > 0.0)
-                    limit = Math.Min(limit, tank.GetAmountUl(Parts[i].LiquidId) / Parts[i].Share);
-            }
+            if (tank == null || ShareSum() <= 0.0 || containerFreeUl <= 0L) return 0L;
             MixRecipe probe = Clone();
+            probe.Normalize();
+            double limit = Math.Min((double)containerFreeUl, (double)tank.MaxRawUlBySolvent());
+            for (int i = 0; i < probe.Parts.Count; i++)
+            {
+                if (probe.Parts[i].Share > 0.0)
+                    limit = Math.Min(limit, tank.GetAmountUl(probe.Parts[i].LiquidId) / probe.Parts[i].Share);
+            }
             probe.TotalUl = (long)Math.Floor(limit);
             // 补零头可能让某一项多出 1 uL，往回退几步就能满足
             for (int guard = 0; guard < 64 && probe.TotalUl > 0L; guard++)
@@ -285,6 +282,10 @@ namespace HypertechFluidSplitter
                 if (liq != null && kv.Value > 0f)
                     parts.Add(new MixPart(liq.identifier, (1.0 - WaterShare[grade]) * Math.Round(kv.Value, 4)));
             }
+
+            double sum = 0.0;
+            for (int i = 0; i < parts.Count; i++) sum += parts[i].Share;
+            for (int i = 0; i < parts.Count; i++) parts[i] = new MixPart(parts[i].LiquidId, parts[i].Share / sum);
             return parts;
         }
 

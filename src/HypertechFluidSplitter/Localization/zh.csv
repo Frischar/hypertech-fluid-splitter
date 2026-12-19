@@ -74,6 +74,8 @@ status_no_container,未放导出容器
 status_container_room_fmt,容器只能再装 {0}
 status_mix_empty,未添加液体
 status_mix_no_total,总量为 0
+status_mix_under_fmt,合计 {0}%，还差 {1}%
+status_mix_over_fmt,合计 {0}%，超出 {1}%
 status_mix_short_fmt,缺：{0} {1}
 status_low_catalyst,产率 {0}%
 

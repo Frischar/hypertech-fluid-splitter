@@ -1136,6 +1136,13 @@ namespace HypertechFluidSplitter
         private static MixCheck CheckMix(SplitterTank tank, MixRecipe mix, long[] amounts, bool hasContainer, int containerFreeUl)
         {
             if (mix.Parts.Count == 0) return MixCheck.Hint(Loc.T("status_mix_empty"));
+            if (!mix.IsComplete)
+            {
+                double sum = mix.ShareSum() * 100.0;
+                return sum < 100.0
+                    ? MixCheck.Hint(Loc.T("status_mix_under_fmt", FormatPercent(sum), FormatPercent(100.0 - sum)))
+                    : MixCheck.Error(Loc.T("status_mix_over_fmt", FormatPercent(sum), FormatPercent(sum - 100.0)));
+            }
             if (mix.TotalUl <= 0L) return MixCheck.Hint(Loc.T("status_mix_no_total"));
 
             int shortage = mix.FirstShortage(tank, amounts);
@@ -1153,6 +1160,9 @@ namespace HypertechFluidSplitter
                 return MixCheck.Error(Loc.T("status_no_solvent"));
             return new MixCheck { Ok = true };
         }
+
+        private static string FormatPercent(double percent) =>
+            percent.ToString("0.##", CultureInfo.InvariantCulture);
 
         private static bool TryPourMix(
             GameItem machine, GameSlotInventory batterySlot, GameSlotInventory outSlot, MixRecipe mix)
@@ -1185,7 +1195,7 @@ namespace HypertechFluidSplitter
         // 容器里原本有液体时，把它们一起算进去，显示的就是倒完以后的结果。
         private static string DescribePurity(MixRecipe mix, long[] amounts, GameItem container)
         {
-            if (mix.Parts.Count == 0 || mix.TotalUl <= 0L) return "";
+            if (!mix.IsComplete || mix.TotalUl <= 0L) return "";
 
             var sums = new Dictionary<string, long>();
             for (int i = 0; i < amounts.Length; i++) sums[mix.Parts[i].LiquidId] = amounts[i];

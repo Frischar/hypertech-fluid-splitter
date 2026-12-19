@@ -74,6 +74,8 @@ status_no_container,No container in Out
 status_container_room_fmt,Container room: {0}
 status_mix_empty,No liquid added
 status_mix_no_total,Total is 0
+status_mix_under_fmt,Sum {0}%: {1}% left
+status_mix_over_fmt,Sum {0}%: {1}% over
 status_mix_short_fmt,Missing: {0} {1}
 status_low_catalyst,Yield {0}%
 
