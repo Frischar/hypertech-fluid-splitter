@@ -54,12 +54,8 @@ namespace HypertechFluidSplitter
         private static void DeferNextFrame(Action act)
         {
             if (act == null) return;
-            MonoBehaviour runner = OverlayHandler.current as MonoBehaviour;
-            if (runner == null) runner = ChemFinisherUIManager.Instance;
-            if (runner != null && runner.isActiveAndEnabled)
-                runner.StartCoroutine(RunAfterFrame(act));
-            else
-                act();
+            // 协程交给模组加载器托管：在游戏自己的组件上启动会被模组扫描判为 threads 而拒绝启用
+            if (ModHelper.StartCoroutine(Ids.MOD, RunAfterFrame(act)) == null) act();
         }
 
         private static IEnumerator RunAfterFrame(Action act)
