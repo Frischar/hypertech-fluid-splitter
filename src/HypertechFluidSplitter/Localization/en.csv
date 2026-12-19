@@ -7,15 +7,15 @@ universal_solvent_desc,Hypertech phase medium.
 recipe_dream_cap_alc_name,Dream Cap Alcohol Extraction
 recipe_dream_cap_alc_desc,Dream Cap Mush + Alcohol\n-> 50% Dream Cap Extract + 50% Plant Matter
 recipe_nightmare_cap_alc_name,Nightmare Cap Alcohol Extraction
-recipe_nightmare_cap_alc_desc,Nightmare Mush + Alcohol\n-> 50% Nightmare Extract + 50% Plant Matter
+recipe_nightmare_cap_alc_desc,Nightmare Cap Mush + Alcohol\n-> 50% Nightmare Extract + 50% Plant Matter
 recipe_coffee_alc_name,Coffee Alcohol Extraction
-recipe_coffee_alc_desc,Coffee Mush + Alcohol\n-> 75% Caffeine + 25% Plant Matter
+recipe_coffee_alc_desc,Coffee Bean Mush + Alcohol\n-> 75% Caffeine + 25% Plant Matter
 recipe_coffee_water_name,Coffee Water Extraction
-recipe_coffee_water_desc,Coffee Mush + Water\n-> 12.5% Caffeine + 87.5% Plant Matter
+recipe_coffee_water_desc,Coffee Bean Mush + Water\n-> 12.5% Caffeine + 87.5% Plant Matter
 recipe_nomore_name,Nomore Synthesis
-recipe_nomore_desc,1 Dream Cap Ext. + 1 Reducing + Lipobond\n-> 0.6 Nomore + 0.4 Debris
+recipe_nomore_desc,1 Dream Cap Ext. + 1 Reducing + Lipobond\n-> 0.6 Nomore + 0.4 Insoluble Debris
 recipe_fanta_name,Fanta Synthesis
-recipe_fanta_desc,1 N-Methylol + 0.75 Reducing Agent\n-> 0.1 Fanta
+recipe_fanta_desc,1 N-Methylol Base + 0.75 Reducing Agent\n-> 0.1 Fanta
 
 tank_empty,Empty
 tank_tip_title_bottom,[Bottom] {0}
@@ -29,7 +29,7 @@ ui_slot_out,Out
 ui_btn_export,Export Bottom
 ui_btn_select_recipe,Select Recipe
 ui_btn_synthesize,Synthesize
-ui_tank_cap_fmt,{0} / {1} ({2}L)
+ui_tank_cap_fmt,{0} / {1} (Layers: {2})
 ui_tank_range_fmt,{0}-{1} / {2}
 ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
@@ -54,7 +54,7 @@ tip_solvent_remaining,{0} / {1}
 tip_splitter_capacity,Tank: {0} / {1}
 tip_splitter_capacity_up,Tank: {0} / {1} (+{2})
 tip_splitter_solvent,Solvent: {0}
-tip_splitter_bottom,{0}L | {1} {2}
+tip_splitter_bottom,Layers: {0} | {1} {2}
 
 debug_spawn_splitter,Spawn: Hypertech Fluid Splitter
 debug_spawn_solvent,Spawn: Universal Solvent

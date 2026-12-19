@@ -5,17 +5,17 @@ universal_solvent_name,万能溶剂
 universal_solvent_desc,超科技相媒介。
 
 recipe_dream_cap_alc_name,梦帽菇醇提
-recipe_dream_cap_alc_desc,梦帽菇浆 + 酒精\n-> 50% 梦帽提取物 + 50% 植物残渣
-recipe_nightmare_cap_alc_name,噩梦菇醇提
-recipe_nightmare_cap_alc_desc,噩梦菇浆 + 酒精\n-> 50% 噩梦提取物 + 50% 植物残渣
+recipe_dream_cap_alc_desc,梦帽菇糊 + 酒精\n-> 50% 梦帽菇萃取液 + 50% 植物质
+recipe_nightmare_cap_alc_name,梦魇帽菇醇提
+recipe_nightmare_cap_alc_desc,梦魇帽菇糊 + 酒精\n-> 50% 梦魇帽菇萃取液 + 50% 植物质
 recipe_coffee_alc_name,咖啡豆醇提
-recipe_coffee_alc_desc,咖啡豆浆 + 酒精\n-> 75% 咖啡因 + 25% 植物残渣
+recipe_coffee_alc_desc,咖啡豆糊 + 酒精\n-> 75% 咖啡因 + 25% 植物质
 recipe_coffee_water_name,咖啡豆水提
-recipe_coffee_water_desc,咖啡豆浆 + 水\n-> 12.5% 咖啡因 + 87.5% 植物残渣
-recipe_nomore_name,诺莫尔合成
-recipe_nomore_desc,1 梦帽提取物 + 1 还原剂 + 脂键剂\n-> 0.6 诺莫尔 + 0.4 残渣
+recipe_coffee_water_desc,咖啡豆糊 + 水\n-> 12.5% 咖啡因 + 87.5% 植物质
+recipe_nomore_name,奥克莫吸合成
+recipe_nomore_desc,1 梦帽菇萃取液 + 1 还原剂 + 脂合剂\n-> 0.6 奥克莫吸 + 0.4 不溶性碎屑
 recipe_fanta_name,芬太合成
-recipe_fanta_desc,1 N-羟甲基碱 + 0.75 还原剂\n-> 0.1 芬太原液
+recipe_fanta_desc,1 N-羟甲基碱 + 0.75 还原剂\n-> 0.1 芬太
 
 tank_empty,空
 tank_tip_title_bottom,[底层] {0}
