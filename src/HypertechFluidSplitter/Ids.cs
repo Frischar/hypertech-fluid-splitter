@@ -7,10 +7,12 @@ namespace HypertechFluidSplitter
         // Registered mod item IDs (persisted in saves; never rename)
         public const string SPLITTER = MOD + ".hypertech_fluid_splitter";
         public const string SOLVENT = MOD + ".universal_solvent";
+        public const string LOSSLESS_MODULE = MOD + ".lossless_separation_module";
 
         // Sprite keys under Textures/Items/ (native 1x = 16 px/cell)
         public const string SPRITE_SPLITTER = "hypertech_fluid_splitter";
         public const string SPRITE_SOLVENT = "universal_solvent";
+        public const string SPRITE_LOSSLESS_MODULE = "lossless_separation_module";
 
         // Persistent GameItem TagState keys
         public const string TAG_SPLITTER = "HFS_SPLITTER_TAG";
@@ -20,6 +22,11 @@ namespace HypertechFluidSplitter
         public const string TAG_UPGRADES_INT = "HFS_UPGRADES_INT";           // Count of hypertech_electronic upgrades
         public const string TAG_SOLVENT_UNITS_LONG = "HFS_SOLVENT_TENTHS_UL";// Solvent in 0.0001 mL (0.1 uL) units
         public const string TAG_RECIPE_STR = "HFS_SELECTED_RECIPE_STR";      // Selected in-tank synthesis recipe ID
+        public const string TAG_LOSSLESS_MODULE = "HFS_LOSSLESS_MODULE_TAG"; // 无损液滴分离模组（物品自身的标记）
+        public const string TAG_LOSSLESS_BOOL = "HFS_LOSSLESS_BOOL";         // 分流器已装无损模组，不再消耗万能溶剂
+
+        // 随存档保存的模组数据：必出的那一台分流器是否已经上过柜台
+        public const string DATA_FIRST_SPLITTER_DONE = "first_splitter_done";
 
         // Gameplay constants (verified against user specification)
         public const long BASE_CAPACITY_UL = 1_000_000_000L;     // 1000 L
@@ -28,6 +35,8 @@ namespace HypertechFluidSplitter
         public const int POWER_COST = 24;                        // 24 kJ per export or synthesis
         public const long SPLITTER_VALUE = 60000L;               // Base value 60000
         public const long SOLVENT_VALUE = 2000L;                 // Base value 2000 (1000 mL)
+        public const long LOSSLESS_MODULE_VALUE = 55000L;        // 无损液滴分离模组售价
+        public const int SPLITTER_RESTOCK_CHANCE = 50;           // 首次必出之后，每次来访带分流器的概率（%）
         public const int SOLVENT_CONTRABAND_LEVEL = 4;           // CONTRABAND_LEVEL_CRITICAL (highest vanilla tier)
 
         // Vanilla reference IDs

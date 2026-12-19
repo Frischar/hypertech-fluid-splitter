@@ -188,18 +188,18 @@ namespace HypertechFluidSplitter
             }
 
             // 3. Check solvent is non-empty
-            if (tank.SolventUnits <= 0L)
+            if (!tank.HasSolventBudget)
             {
                 res.FailKey = "status_no_solvent";
                 return res;
             }
 
-            long maxRawBySolvent = SplitterTank.MaxRawUlForSolvent(tank.SolventUnits);
+            long maxRawBySolvent = tank.MaxRawUlBySolvent();
 
             if (r.Kind == RecipeKind.Extraction)
             {
                 long reactUl = Math.Min(avail1, maxRawBySolvent);
-                while (reactUl > 0L && SplitterTank.CalcSolventUnits(reactUl) > tank.SolventUnits)
+                while (reactUl > 0L && tank.SolventCostFor(reactUl) > tank.SolventUnits)
                     reactUl--;
 
                 if (reactUl <= 0L)
@@ -221,7 +221,7 @@ namespace HypertechFluidSplitter
                 res.Output1Ul = out1;
                 res.Output2Ul = out2;
                 res.NetVolumeDeltaUl = (out1 + out2) - reactUl; // 0
-                res.SolventCostUnits = SplitterTank.CalcSolventUnits(res.RawTotalUl);
+                res.SolventCostUnits = tank.SolventCostFor(res.RawTotalUl);
                 res.CatalystRatio = ratio;
                 res.EffectiveYield = yield;
                 res.LowCatalystRatio = ratio < r.CatalystFullRatio;
@@ -232,7 +232,7 @@ namespace HypertechFluidSplitter
                 long maxByInputs = Math.Min(avail1, avail2);
                 long maxBySolvent = maxRawBySolvent / 2L;
                 long u = Math.Min(maxByInputs, maxBySolvent);
-                while (u > 0L && SplitterTank.CalcSolventUnits(u * 2L) > tank.SolventUnits)
+                while (u > 0L && tank.SolventCostFor(u * 2L) > tank.SolventUnits)
                     u--;
 
                 if (u <= 0L)
@@ -250,7 +250,7 @@ namespace HypertechFluidSplitter
                 res.Output1Ul = out1;
                 res.Output2Ul = out2;
                 res.NetVolumeDeltaUl = (out1 + out2) - res.RawTotalUl; // -u
-                res.SolventCostUnits = SplitterTank.CalcSolventUnits(res.RawTotalUl);
+                res.SolventCostUnits = tank.SolventCostFor(res.RawTotalUl);
                 res.EffectiveYield = 0.60;
                 res.LimitedBySolvent = u < maxByInputs;
             }
@@ -270,7 +270,7 @@ namespace HypertechFluidSplitter
                     u = 0L;
 
                 long rNeed = u > 0L ? (u * 3L + 3L) / 4L : 0L;
-                while (u >= 10L && (rNeed > avail2 || SplitterTank.CalcSolventUnits(u + rNeed) > tank.SolventUnits))
+                while (u >= 10L && (rNeed > avail2 || tank.SolventCostFor(u + rNeed) > tank.SolventUnits))
                 {
                     u -= 10L;
                     rNeed = u > 0L ? (u * 3L + 3L) / 4L : 0L;
@@ -289,7 +289,7 @@ namespace HypertechFluidSplitter
                 res.Output1Ul = out1;
                 res.Output2Ul = 0L;
                 res.NetVolumeDeltaUl = out1 - res.RawTotalUl;
-                res.SolventCostUnits = SplitterTank.CalcSolventUnits(res.RawTotalUl);
+                res.SolventCostUnits = tank.SolventCostFor(res.RawTotalUl);
                 res.EffectiveYield = 0.10;
                 res.LimitedBySolvent = u < maxByInputs && maxBySolvent < maxByInputs;
             }

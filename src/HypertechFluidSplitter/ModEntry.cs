@@ -54,6 +54,7 @@ namespace HypertechFluidSplitter
 
             AddBtn(localized ? Loc.T("debug_spawn_splitter") : "hfs_spawn_splitter", () => SpawnOwned(Ids.SPLITTER));
             AddBtn(localized ? Loc.T("debug_spawn_solvent") : "hfs_spawn_solvent", () => SpawnOwned(Ids.SOLVENT));
+            AddBtn(localized ? Loc.T("debug_spawn_lossless") : "hfs_spawn_lossless_module", () => SpawnOwned(Ids.LOSSLESS_MODULE));
             AddBtn(localized ? Loc.T("debug_call_smuggler") : "hfs_call_smuggler", CallHypertechSmuggler);
             AddBtn(localized ? Loc.T("debug_spawn_kit") : "hfs_spawn_test_kit", SpawnTestKit);
         }

@@ -32,6 +32,7 @@ namespace HypertechFluidSplitter
             if (dir == null) return;
             dir.Add(Ids.SPLITTER, CreateSplitter);
             dir.Add(Ids.SOLVENT, CreateUniversalSolvent);
+            dir.Add(Ids.LOSSLESS_MODULE, CreateLosslessModule);
         }
 
         public static bool IsSplitter(GameItem item) =>
@@ -39,6 +40,9 @@ namespace HypertechFluidSplitter
 
         public static bool IsUniversalSolvent(GameItem item) =>
             item != null && (item.identifier == Ids.SOLVENT || item.IsTag(Ids.TAG_SOLVENT));
+
+        public static bool IsLosslessModule(GameItem item) =>
+            item != null && (item.identifier == Ids.LOSSLESS_MODULE || item.IsTag(Ids.TAG_LOSSLESS_MODULE));
 
         public static void NotifySplitterChanged(GameItem splitter)
         {
@@ -99,6 +103,8 @@ namespace HypertechFluidSplitter
         {
             if (!IsUniversalSolvent(source) || !IsSplitter(target)) return false;
             if (!GeneralHelper.IsItemOwned(source) || !GeneralHelper.IsItemOwned(target)) return false;
+            // 装了无损模组就用不到溶剂了，不让玩家白倒一瓶
+            if (SplitterTank.IsLosslessFast(target)) return false;
             return GetSolventBottleUnits(source) > 0L;
         }
 
@@ -119,7 +125,7 @@ namespace HypertechFluidSplitter
 
         public static bool PourSolventBottleIntoSplitter(GameItem bottle, GameItem splitter)
         {
-            if (!IsUniversalSolvent(bottle) || !IsSplitter(splitter)) return false;
+            if (!IsUniversalSolvent(bottle) || !IsSplitter(splitter) || SplitterTank.IsLosslessFast(splitter)) return false;
             long units = GetSolventBottleUnits(bottle);
             if (units <= 0L) return false;
 
@@ -229,6 +235,58 @@ namespace HypertechFluidSplitter
             OverlayHandler.current?.UpdateInventoryStateUI();
         }
 
+        // ---------- 无损液滴分离模组：拖到分流器上安装，每台一次，此后导出与合成不再消耗溶剂 ----------
+
+        public static GameItem CreateLosslessModule()
+        {
+            GameItem item = ItemDirectory.CreateEmptyItem(Ids.LOSSLESS_MODULE);
+            item.SetSpriteAndShapeFromMod(Ids.MOD, Ids.SPRITE_LOSSLESS_MODULE);
+            item.SetShape(new GridShapeBuilder().SetDataFill(2, 2));
+            item.name = Loc.T("lossless_module_name");
+            item.shortDescription = Loc.T("lossless_module_desc");
+            item.flavorText = "";
+            item.unitValue = Ids.LOSSLESS_MODULE_VALUE;
+            item.SetGameItemType(TypeHelper.MATERIAL);
+            item.EnableTag(Ids.TAG_LOSSLESS_MODULE);
+            AudioHelper.InitModule(item);
+            HookLosslessModuleInteractions(item);
+            return item;
+        }
+
+        public static void HookLosslessModuleInteractions(GameItem item)
+        {
+            if (!IsLosslessModule(item)) return;
+            item.maySelectSlotItemFunc = (s, _, _) => GeneralHelper.IsItemOwned(s);
+            item.canSelectSlotItemFunc = (s, _, _) => GeneralHelper.IsItemOwned(s);
+            item.mayThisTargetItemFunc = CanInstallLosslessModule;
+            item.canThisTargetItemFunc = CanInstallLosslessModule;
+            item.onThisTargetItemFunc = InstallLosslessModule;
+        }
+
+        private static bool CanInstallLosslessModule(GameItem source, GameItem target)
+        {
+            if (!IsLosslessModule(source) || !IsSplitter(target)) return false;
+            if (!GeneralHelper.IsItemOwned(source) || !GeneralHelper.IsItemOwned(target)) return false;
+            return !SplitterTank.IsLosslessFast(target);
+        }
+
+        private static void InstallLosslessModule(GameItem source, GameItem target)
+        {
+            if (!CanInstallLosslessModule(source, target)) return;
+
+            SplitterTank tank = SplitterTank.LoadFrom(target);
+            tank.Lossless = true;
+            tank.SaveTo(target);
+
+            target.unitValue += source.unitValue;
+            source.Destroy();
+            EmporiumAudioPlayer.Instance?.ratchet?.Play();
+            target.Validate();
+
+            NotifySplitterChanged(target);
+            OverlayHandler.current?.UpdateInventoryStateUI();
+        }
+
         // ---------- Item 2: Hypertech Fluid Splitter (minimal single-page 3-panel window, zero tutorial prose) ----------
 
         public static GameItem CreateSplitter()
@@ -247,7 +305,8 @@ namespace HypertechFluidSplitter
 
             inSlot.mayInventoryAddItemFunc = (item, _) =>
                 item != null && GeneralHelper.IsItemOwned(item)
-                && (item.IsTag(WaterHelper.LIQUID_CONTAINER_TAG) || IsUniversalSolvent(item));
+                && (item.IsTag(WaterHelper.LIQUID_CONTAINER_TAG)
+                    || (IsUniversalSolvent(item) && !SplitterTank.IsLosslessFast(machine)));
             inSlot.SetBackgroundFadeSprite("Items/water_container4", "xl");
             inSlot.slotPriorityFunc = (_, _, _) => 5;
 
@@ -449,6 +508,7 @@ namespace HypertechFluidSplitter
                 GameItem outItem = outSlot.childItem;
                 GameItem batItem = batterySlot.childItem;
                 bool hasPower = batItem != null && PowerHelper.CanDrawPowerSource(batItem, Ids.POWER_COST);
+                bool lossless = SplitterTank.IsLosslessFast(machine);
 
                 int inVol = (inItem != null && inItem.IsTag(WaterHelper.LIQUID_CONTAINER_TAG))
                     ? WaterHelper.GetTotalVolume(inItem)
@@ -465,7 +525,8 @@ namespace HypertechFluidSplitter
                     tankWidget.ScrollOffset.ToString(), "|",
                     inVol.ToString(), "|",
                     outFree.ToString(), "|",
-                    hasPower ? "1" : "0");
+                    hasPower ? "1" : "0",
+                    lossless ? "L" : "");
 
                 if (!force && string.Equals(sig, lastStateSig, StringComparison.Ordinal))
                     return;
@@ -523,7 +584,7 @@ namespace HypertechFluidSplitter
                     outStatusText.Set(Loc.T("ui_out_container_full"), ColError);
                     exportBtn.SetDisabled(true);
                 }
-                else if (t.SolventUnits <= 0L)
+                else if (!t.HasSolventBudget)
                 {
                     outStatusText.Set(Loc.T("status_no_solvent"), ColError);
                     exportBtn.SetDisabled(true);
@@ -531,7 +592,7 @@ namespace HypertechFluidSplitter
                 else
                 {
                     FluidLayer bottom = t.Layers[0];
-                    long exportUl = ComputeExportAmountUl(bottom.AmountUl, outFree, t.SolventUnits);
+                    long exportUl = ComputeExportAmountUl(t, outFree);
                     if (exportUl <= 0L)
                     {
                         outStatusText.Set(Loc.T("status_no_solvent"), ColError);
@@ -553,8 +614,9 @@ namespace HypertechFluidSplitter
 
                 // 4) Solvent reserve bar
                 string solvStr = SplitterTank.FormatSolventMl(t.SolventUnits, alwaysFourDecimals: false);
-                solventLabel.Set(Loc.T("ui_solvent_fmt", solvStr), ColInfo);
-                float barFill = t.SolventUnits <= 0L
+                solventLabel.Set(lossless ? Loc.T("ui_solvent_lossless") : Loc.T("ui_solvent_fmt", solvStr),
+                    lossless ? ColReady : ColInfo);
+                float barFill = lossless ? 1f : t.SolventUnits <= 0L
                     ? 0f
                     : Mathf.Clamp01((float)((double)t.SolventUnits / (double)Ids.SOLVENT_BOTTLE_UNITS));
                 if (Mathf.Abs(barFill - lastSolventFill) > 0.0005f)
@@ -669,12 +731,11 @@ namespace HypertechFluidSplitter
             return machine;
         }
 
-        private static long ComputeExportAmountUl(long bottomAmountUl, int containerFreeUl, long solventUnits)
+        private static long ComputeExportAmountUl(SplitterTank tank, int containerFreeUl)
         {
-            if (bottomAmountUl <= 0L || containerFreeUl <= 0 || solventUnits <= 0L) return 0L;
-            long maxBySolvent = SplitterTank.MaxRawUlForSolvent(solventUnits);
-            long amt = Math.Min(bottomAmountUl, Math.Min((long)containerFreeUl, maxBySolvent));
-            while (amt > 0L && SplitterTank.CalcSolventUnits(amt) > solventUnits)
+            if (tank == null || tank.Layers.Count == 0 || containerFreeUl <= 0 || !tank.HasSolventBudget) return 0L;
+            long amt = Math.Min(tank.Layers[0].AmountUl, Math.Min((long)containerFreeUl, tank.MaxRawUlBySolvent()));
+            while (amt > 0L && tank.SolventCostFor(amt) > tank.SolventUnits)
                 amt--;
             return amt;
         }
@@ -686,16 +747,16 @@ namespace HypertechFluidSplitter
             if (!outContainer.IsTag(WaterHelper.LIQUID_CONTAINER_TAG)) return false;
 
             SplitterTank tank = SplitterTank.LoadFrom(machine);
-            if (tank.Layers.Count == 0 || tank.SolventUnits <= 0L) return false;
+            if (tank.Layers.Count == 0 || !tank.HasSolventBudget) return false;
 
             int outFree = WaterHelper.GetFreeCapacity(outContainer);
             if (outFree <= 0) return false;
 
             FluidLayer bottom = tank.Layers[0];
-            long exportUl = ComputeExportAmountUl(bottom.AmountUl, outFree, tank.SolventUnits);
+            long exportUl = ComputeExportAmountUl(tank, outFree);
             if (exportUl <= 0L) return false;
 
-            long solventCost = SplitterTank.CalcSolventUnits(exportUl);
+            long solventCost = tank.SolventCostFor(exportUl);
             if (solventCost > tank.SolventUnits) return false;
 
             if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
@@ -773,9 +834,11 @@ namespace HypertechFluidSplitter
                 ignoreEmpty: true, RenderHandler.ColorPalette.LightCyan);
 
             builder.AddLine(
-                Loc.T("tip_splitter_solvent", SplitterTank.FormatSolventMl(t.SolventUnits, alwaysFourDecimals: false)),
+                t.Lossless
+                    ? Loc.T("tip_splitter_lossless")
+                    : Loc.T("tip_splitter_solvent", SplitterTank.FormatSolventMl(t.SolventUnits, alwaysFourDecimals: false)),
                 ignoreEmpty: true,
-                t.SolventUnits > 0L ? RenderHandler.ColorPalette.LightGreen : RenderHandler.ColorPalette.LightOrange);
+                t.HasSolventBudget ? RenderHandler.ColorPalette.LightGreen : RenderHandler.ColorPalette.LightOrange);
 
             if (t.Layers.Count > 0)
             {
@@ -939,6 +1002,13 @@ namespace HypertechFluidSplitter
                     item.shortDescription = Loc.T("universal_solvent_desc");
                     item.flavorText = "";
                     HookSolventInteractions(item);
+                }
+                else if (IsLosslessModule(item))
+                {
+                    item.name = Loc.T("lossless_module_name");
+                    item.shortDescription = Loc.T("lossless_module_desc");
+                    item.flavorText = "";
+                    HookLosslessModuleInteractions(item);
                 }
             }
 

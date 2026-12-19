@@ -3,6 +3,8 @@ hypertech_fluid_splitter_name,Hypertech Fluid Splitter
 hypertech_fluid_splitter_desc,Hypertech phase-separating tank.
 universal_solvent_name,Universal Solvent
 universal_solvent_desc,Hypertech phase medium.
+lossless_module_name,Lossless Droplet Separation Module
+lossless_module_desc,Expansion core for the Hypertech Fluid Splitter.
 
 recipe_dream_cap_alc_name,Dream Cap Alcohol Extraction
 recipe_dream_cap_alc_desc,Dream Cap Mush + Alcohol\n-> 50% Dream Cap Extract + 50% Plant Matter
@@ -34,6 +36,7 @@ ui_tank_range_fmt,{0}-{1} / {2}
 ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,Solvent: {0}
+ui_solvent_lossless,Lossless: no solvent used
 ui_out_container_full,Full
 ui_out_ready_short,{0} {1}
 ui_synth_out_short,-> {0} {1}
@@ -54,9 +57,11 @@ tip_solvent_remaining,{0} / {1}
 tip_splitter_capacity,Tank: {0} / {1}
 tip_splitter_capacity_up,Tank: {0} / {1} (+{2})
 tip_splitter_solvent,Solvent: {0}
+tip_splitter_lossless,Lossless: no solvent used
 tip_splitter_bottom,Layers: {0} | {1} {2}
 
 debug_spawn_splitter,Spawn: Hypertech Fluid Splitter
 debug_spawn_solvent,Spawn: Universal Solvent
+debug_spawn_lossless,Spawn: Lossless Droplet Separation Module
 debug_call_smuggler,Call: Hypertech Smuggler
 debug_spawn_kit,Spawn: Splitter Test Kit

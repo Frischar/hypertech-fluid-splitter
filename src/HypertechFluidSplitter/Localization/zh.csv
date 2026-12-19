@@ -3,6 +3,8 @@ hypertech_fluid_splitter_name,超科技液体分流器
 hypertech_fluid_splitter_desc,超科技相分离储罐。
 universal_solvent_name,万能溶剂
 universal_solvent_desc,超科技相媒介。
+lossless_module_name,无损液滴分离模组
+lossless_module_desc,超科技液体分流器的拓展核心。
 
 recipe_dream_cap_alc_name,梦帽菇醇提
 recipe_dream_cap_alc_desc,梦帽菇糊 + 酒精\n-> 50% 梦帽菇萃取液 + 50% 植物质
@@ -34,6 +36,7 @@ ui_tank_range_fmt,{0}-{1} / {2}
 ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,万能溶剂：{0}
+ui_solvent_lossless,无损分离：不耗溶剂
 ui_out_container_full,容器已满
 ui_out_ready_short,{0} {1}
 ui_synth_out_short,-> {0} {1}
@@ -54,9 +57,11 @@ tip_solvent_remaining,{0} / {1}
 tip_splitter_capacity,储罐：{0} / {1}
 tip_splitter_capacity_up,储罐：{0} / {1} (+{2})
 tip_splitter_solvent,溶剂：{0}
+tip_splitter_lossless,无损分离：不耗溶剂
 tip_splitter_bottom,{0} 层 | {1} {2}
 
 debug_spawn_splitter,生成：超科技液体分流器
 debug_spawn_solvent,生成：万能溶剂
+debug_spawn_lossless,生成：无损液滴分离模组
 debug_call_smuggler,召唤：超科技走私贩
 debug_spawn_kit,生成：分流器测试套装

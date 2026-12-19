@@ -7,7 +7,7 @@ namespace HypertechFluidSplitter
     // Minimal, idempotent Harmony patches for:
     // 1. Vanilla hypertech_electronic targeting our Splitter (+200 L per upgrade).
     // 2. Vanilla LIQUID_CONTAINER_TAG click-to-pour onto our Splitter (free, 0 kJ, 0 solvent).
-    // 3. Vanilla Hypertech Smuggler guaranteed extra shelf stock (1 Splitter + 1 Universal Solvent per visit).
+    // 3. 超科技走私贩的额外货物：万能溶剂和无损模组每次都有；分流器第一次必出，之后按概率出。
     // 4. Safe ChemFinisherUIManager popup reuse (strictly scoped to Ids.SPLITTER).
     public static class HypertechPatches
     {
@@ -99,8 +99,8 @@ namespace HypertechFluidSplitter
         public static void Postfix(GameItem item) => HypertechPatches.AttachLiquidContainerPour(item);
     }
 
-    // Add guaranteed Splitter (4x4) + Universal Solvent (2x3) onto the Hypertech Smuggler's table
-    // BEFORE the 5 vanilla random picks so the 18x4 front counter always has room for both.
+    // 在原版 5 件随机货物之前先摆上模组货物，保证 18x4 的柜台放得下：
+    // 分流器（4x4，首次必出，之后 SPLITTER_RESTOCK_CHANCE%）、万能溶剂（2x3）、无损模组（2x2）。
     [HarmonyPatch(typeof(StoreClientListSupplier), nameof(StoreClientListSupplier.CreateHypertechSmuggler))]
     public static class PatchHypertechSmugglerStock
     {
@@ -117,11 +117,21 @@ namespace HypertechFluidSplitter
             {
                 if (PlayerStore.Instance != null)
                 {
-                    PlayerStore.Instance.AddDirectSellingItemToTable(Ids.SPLITTER);
+                    OfferSplitter();
                     PlayerStore.Instance.AddDirectSellingItemToTable(Ids.SOLVENT);
+                    PlayerStore.Instance.AddDirectSellingItemToTable(Ids.LOSSLESS_MODULE);
                 }
                 origEnd?.Invoke();
             };
+        }
+
+        // 只有真正摆上了柜台才算用掉「第一次必出」；柜台满了没放下，下次来访仍然必出。
+        private static void OfferSplitter()
+        {
+            bool firstDone = ModHelper.GetModDataBool(Ids.MOD, Ids.DATA_FIRST_SPLITTER_DONE);
+            if (firstDone && !RNG.Roll(Ids.SPLITTER_RESTOCK_CHANCE)) return;
+            if (PlayerStore.Instance.TryAddDirectSellingItemToTable(Ids.SPLITTER) && !firstDone)
+                ModHelper.SetModDataBool(Ids.MOD, Ids.DATA_FIRST_SPLITTER_DONE, true);
         }
     }
 

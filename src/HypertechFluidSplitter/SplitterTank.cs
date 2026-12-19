@@ -28,6 +28,7 @@ namespace HypertechFluidSplitter
         public int UpgradeCount;
         public long SolventUnits; // 1 unit = 0.0001 mL = 0.1 uL; 10,000 units = 1 mL; 10,000,000 = 1000 mL
         public string SelectedRecipeId = "";
+        public bool Lossless;     // 已装无损液滴分离模组：导出与合成只耗电，不耗溶剂
 
         public long CapacityUl => Ids.BASE_CAPACITY_UL + (long)Math.Max(0, UpgradeCount) * Ids.UPGRADE_STEP_UL;
 
@@ -62,6 +63,14 @@ namespace HypertechFluidSplitter
             if (solventUnits > long.MaxValue / 10L) return long.MaxValue;
             return solventUnits * 10L;
         }
+
+        // 以下三项考虑无损模组：装上后溶剂费用恒为 0、可处理量不受溶剂限制。
+        // 上限取 long.MaxValue / 16，给配方里的乘 4 运算留足余量，避免溢出。
+        public bool HasSolventBudget => Lossless || SolventUnits > 0L;
+
+        public long SolventCostFor(long rawUl) => Lossless ? 0L : CalcSolventUnits(rawUl);
+
+        public long MaxRawUlBySolvent() => Lossless ? long.MaxValue / 16L : MaxRawUlForSolvent(SolventUnits);
 
         public long GetAmountUl(string liquidId)
         {
@@ -186,6 +195,10 @@ namespace HypertechFluidSplitter
             return sum < cap;
         }
 
+        public static bool IsLosslessFast(GameItem machine) =>
+            machine != null && machine.IsTag(Ids.TAG_LOSSLESS_BOOL)
+            && machine.GetTagReadonly(Ids.TAG_LOSSLESS_BOOL).GetBool();
+
         private static long SumRawLayersNoAlloc(string raw)
         {
             long sum = 0L;
@@ -220,6 +233,7 @@ namespace HypertechFluidSplitter
             tank.UpgradeCount = Math.Max(0, machine.GetTagReadonly(Ids.TAG_UPGRADES_INT).GetInt());
             tank.SolventUnits = Math.Max(0L, machine.GetTagReadonly(Ids.TAG_SOLVENT_UNITS_LONG).GetLong());
             tank.SelectedRecipeId = machine.GetTagReadonly(Ids.TAG_RECIPE_STR).GetString() ?? "";
+            tank.Lossless = IsLosslessFast(machine);
 
             string raw = machine.GetTagReadonly(Ids.TAG_LAYERS_STR).GetString();
             if (!string.IsNullOrEmpty(raw))
@@ -272,12 +286,15 @@ namespace HypertechFluidSplitter
             int upgrades = Math.Max(0, UpgradeCount);
             long solvent = Math.Max(0L, SolventUnits);
             string recipe = SelectedRecipeId ?? "";
+            bool lossless = Lossless;
 
             machine.ModifyTag(Ids.TAG_LAYERS_STR, s => s.Enable().SetString(serialized), skipValidate: true);
             machine.ModifyTag(Ids.TAG_STORED_UL_LONG, s => s.Enable().SetLong(totalStored), skipValidate: true);
             machine.ModifyTag(Ids.TAG_UPGRADES_INT, s => s.Enable().SetInt(upgrades), skipValidate: true);
             machine.ModifyTag(Ids.TAG_SOLVENT_UNITS_LONG, s => s.Enable().SetLong(solvent), skipValidate: true);
             machine.ModifyTag(Ids.TAG_RECIPE_STR, s => s.Enable().SetString(recipe), skipValidate: true);
+            if (lossless)
+                machine.ModifyTag(Ids.TAG_LOSSLESS_BOOL, s => s.Enable().SetBool(true), skipValidate: true);
             machine.SyncModifiedState();
         }
 
