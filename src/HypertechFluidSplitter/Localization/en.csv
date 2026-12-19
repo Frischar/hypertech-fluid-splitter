@@ -24,11 +24,31 @@ tank_tip_title_bottom,[Bottom] {0}
 tank_tip_title_layer,Layer #{0}: {1}
 tank_tip_vol,{0} ({1}%)
 
+ui_panel_io,In / Out
 ui_panel_tank,Stratified Tank
-ui_panel_ops,I/O & Synthesis
+ui_panel_ops,Operations
 ui_slot_in,In
 ui_slot_out,Out
+ui_tab_export,Export
+ui_tab_mix,Mix
+ui_tab_synth,Synthesis
 ui_btn_export,Export Bottom
+ui_btn_max,Max
+ui_export_limit_fmt,Max {0}
+ui_cost_fmt,{0} kJ + {1} solvent
+ui_cost_lossless_fmt,{0} kJ
+ui_mix_preset_fmt,Preset: {0}
+ui_mix_saved_fmt,My Mix {0}
+ui_mix_blank,Blank
+ui_mix_popup_preset,Select Preset
+ui_mix_popup_liquid,Add Liquid
+ui_mix_add,Add Liquid
+ui_mix_total,Total
+ui_mix_pour,Pour Mix
+ui_mix_save,Save
+ui_mix_delete,Delete
+ui_mix_purity_fmt,{0} {1}
+ui_mix_purity_after_fmt,After pour: {0} {1}
 ui_btn_select_recipe,Select Recipe
 ui_btn_synthesize,Synthesize
 ui_tank_cap_fmt,{0} / {1} (Layers: {2})
@@ -38,7 +58,6 @@ ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,Solvent: {0}
 ui_solvent_lossless,Lossless: no solvent used
 ui_out_container_full,Full
-ui_out_ready_short,{0} {1}
 ui_synth_out_short,-> {0} {1}
 ui_popup_title,Select Recipe
 ui_popup_selected_prefix,"[Active] "
@@ -51,6 +70,11 @@ status_no_solvent,No Solvent
 status_input_too_small,Insufficient
 status_tank_full,Full
 status_no_power,Low Power ({0} kJ)
+status_no_container,No container in Out
+status_container_room_fmt,Container room: {0}
+status_mix_empty,No liquid added
+status_mix_no_total,Total is 0
+status_mix_short_fmt,Missing: {0} {1}
 status_low_catalyst,Yield {0}%
 
 tip_solvent_remaining,{0} / {1}

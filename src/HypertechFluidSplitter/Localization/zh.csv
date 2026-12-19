@@ -24,11 +24,31 @@ tank_tip_title_bottom,[底层] {0}
 tank_tip_title_layer,第 {0} 层：{1}
 tank_tip_vol,{0}（{1}%）
 
+ui_panel_io,进出
 ui_panel_tank,分层储罐
-ui_panel_ops,进出与合成
+ui_panel_ops,操作
 ui_slot_in,倒入
 ui_slot_out,导出
+ui_tab_export,导出
+ui_tab_mix,调配
+ui_tab_synth,合成
 ui_btn_export,导出底层
+ui_btn_max,最大
+ui_export_limit_fmt,最多 {0}
+ui_cost_fmt,耗电 {0} kJ，溶剂 {1}
+ui_cost_lossless_fmt,耗电 {0} kJ
+ui_mix_preset_fmt,预设：{0}
+ui_mix_saved_fmt,我的配方 {0}
+ui_mix_blank,空白配方
+ui_mix_popup_preset,选择预设
+ui_mix_popup_liquid,添加液体
+ui_mix_add,添加液体
+ui_mix_total,总量
+ui_mix_pour,调配倒出
+ui_mix_save,存为预设
+ui_mix_delete,删预设
+ui_mix_purity_fmt,{0} {1}
+ui_mix_purity_after_fmt,倒入后：{0} {1}
 ui_btn_select_recipe,选择配方
 ui_btn_synthesize,执行合成
 ui_tank_cap_fmt,{0} / {1} ({2}层)
@@ -38,7 +58,6 @@ ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,万能溶剂：{0}
 ui_solvent_lossless,无损分离：不耗溶剂
 ui_out_container_full,容器已满
-ui_out_ready_short,{0} {1}
 ui_synth_out_short,-> {0} {1}
 ui_popup_title,选择配方
 ui_popup_selected_prefix,"[当前] "
@@ -51,6 +70,11 @@ status_no_solvent,缺溶剂
 status_input_too_small,原料不足
 status_tank_full,已满
 status_no_power,缺电 ({0} kJ)
+status_no_container,未放导出容器
+status_container_room_fmt,容器只能再装 {0}
+status_mix_empty,未添加液体
+status_mix_no_total,总量为 0
+status_mix_short_fmt,缺：{0} {1}
 status_low_catalyst,产率 {0}%
 
 tip_solvent_remaining,{0} / {1}

@@ -1,5 +1,7 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using TMPro;
 using UnityEngine;
@@ -9,7 +11,7 @@ namespace HypertechFluidSplitter
 {
     public static class SplitterMachine
     {
-        private const string POPUP_RECIPE_PREFIX = "hfs_recipe_";
+        private const string POPUP_ENTRY_PREFIX = "hfs_entry_";
 
         private static readonly Color ColReady = new Color(0.55f, 0.90f, 0.55f, 1f);
         private static readonly Color ColWarn = new Color(0.95f, 0.72f, 0.40f, 1f);
@@ -22,7 +24,9 @@ namespace HypertechFluidSplitter
         private static readonly ConditionalWeakTable<GameItem, Action> LiveRefreshes =
             new ConditionalWeakTable<GameItem, Action>();
 
-        private static Action activePopupRefresh;
+        private static string popupTitle;
+        private static List<PopupEntry> popupEntries;
+        private static Action<string> popupSelect;
         private static TextMeshProUGUI cachedHeaderTmp;
         private static string savedHeaderTitle;
         private static bool headerOwnedByUs;
@@ -316,32 +320,42 @@ namespace HypertechFluidSplitter
             outSlot.SetBackgroundFadeSprite("Items/water_container4", "xl");
             outSlot.slotPriorityFunc = (_, _, _) => 4;
 
-            // --- Panel 2: Paged & Wheel-Scrollable Pure-Color Tank ---
+            // --- 储罐列：分页 + 滚轮的分层色块 ---
             const int TANK_W = TankVisualWidget.TANK_WIDTH; // 128
             var capText = new StaticLabelWidget(TANK_W, 10, 6, HorizontalAlignmentOptions.Center);
             var inspectText = new StaticLabelWidget(TANK_W, 10, 6, HorizontalAlignmentOptions.Center);
             var pageText = new StaticLabelWidget(80, 14, 6, HorizontalAlignmentOptions.Center);
             TankVisualWidget tankWidget = null;
 
-            // --- Panel 3: Single-Page Horizontal I/O + Solvent + Synthesis (bare labels & data only) ---
+            // --- 进出列：倒入、导出两个槽位常驻，导出页与调配页共用同一个导出槽 ---
             const int IO_COL_W = 86;
-            const int OP_W = IO_COL_W * 2 + 8; // 180
-
             var inHeaderText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
-            var inStatusText = new StaticLabelWidget(IO_COL_W, 16, 6, HorizontalAlignmentOptions.Center);
+            var inStatusText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
             var outHeaderText = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
-            var outStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Center);
-
-            var solventLabel = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
-            var solventBar = new MachineryProgressBar(0f, OP_W).SetColor(ColSolventBar);
-
-            var recipeNameText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
-            var recipeStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
-
+            var solventLabel = new StaticLabelWidget(IO_COL_W, 10, 6, HorizontalAlignmentOptions.Center);
+            var solventBar = new MachineryProgressBar(0f, IO_COL_W).SetColor(ColSolventBar);
             inHeaderText.Set(Loc.T("ui_slot_in"), MachineryStyle.VALUE_TEXT);
             outHeaderText.Set(Loc.T("ui_slot_out"), MachineryStyle.VALUE_TEXT);
 
+            // --- 操作列：导出 / 调配 / 合成 三页，尺寸固定，切页时窗口不跳动 ---
+            const int OP_W = 204;
+            const int OP_H = 218;
+
             Action<bool> refreshUi = null;
+            bool opened = false; // 窗口打开过才刷新调配页，避免游戏启动阶段过早读取液体名称
+
+            // 导出页状态：exportMax 为真时跟着上限走，否则用玩家选定的量
+            bool exportMax = true;
+            long exportWantUl = 0L;
+            long exportLimitUl = 0L;
+            bool exportMaxSnap = true;
+            long exportWantSnap = 0L;
+
+            // 调配页状态：mixSnap 是输入框开始编辑时的快照，输入过程始终从快照推算
+            MixRecipe mix = null;
+            MixRecipe mixSnap = null;
+            string mixRawLoaded = null;
+            int mixRev = 0;
 
             void RunSafely(Action act)
             {
@@ -374,6 +388,56 @@ namespace HypertechFluidSplitter
                     else if (cur.IsTag(WaterHelper.LIQUID_CONTAINER_TAG))
                         PourContainerIntoSplitter(cur, machine);
                 });
+            }
+
+            void EnsureMix()
+            {
+                string raw = machine.GetTagReadonly(Ids.TAG_MIX_STR).GetString() ?? "";
+                if (mix != null && (mixSnap != null || string.Equals(raw, mixRawLoaded, StringComparison.Ordinal))) return;
+                mix = MixRecipe.Parse(raw) ?? MixPresets.CreateDefault();
+                mixRawLoaded = raw;
+                mixRev++;
+            }
+
+            void SaveMix()
+            {
+                string raw = mix.Serialize();
+                machine.ModifyTag(Ids.TAG_MIX_STR, s => s.Enable().SetString(raw), skipValidate: true);
+                machine.SyncModifiedState();
+                mixRawLoaded = raw;
+            }
+
+            void BeginMixEdit()
+            {
+                if (machine == null) return;
+                EnsureMix();
+                mixSnap = mix.Clone();
+            }
+
+            void CancelMixEdit()
+            {
+                if (mixSnap == null) return;
+                mix = mixSnap;
+                mixSnap = null;
+                mixRev++;
+                refreshUi?.Invoke(true);
+            }
+
+            void EditMix(Action<MixRecipe> change, bool commit, bool partsChanged = true)
+            {
+                if (machine == null) return;
+                EnsureMix();
+                MixRecipe next = (mixSnap ?? mix).Clone();
+                change(next);
+                if (partsChanged) next.Modified = true;
+                mix = next;
+                mixRev++;
+                if (commit)
+                {
+                    mixSnap = null;
+                    SaveMix();
+                }
+                refreshUi?.Invoke(true);
             }
 
             tankWidget = new TankVisualWidget(
@@ -435,59 +499,290 @@ namespace HypertechFluidSplitter
                 .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start);
 
-            // Manual export button directly under outSlot
-            var exportBtn = new MachineryButton(Loc.T("ui_btn_export"), () =>
-            {
-                RunSafely(() => TryExportBottom(machine, batterySlot, outSlot));
-            }, 72, 16).SetFillWidth(false);
-
-            var inCol = new MachineryStack(vertical: true, gap: 3)
+            // 槽位顺序必须保持「电池、倒入、导出」，旧存档按这个顺序还原槽里的物品
+            var ioCol = new MachineryStack(vertical: true, gap: 3)
                 .Add(inHeaderText)
                 .Add(MachineHelper.WrapInIntake(inSlot))
                 .Add(inStatusText)
-                .SetAlign(MachineryStack.Align.Center)
-                .SetMainAlign(MachineryStack.Align.Start);
-
-            var outCol = new MachineryStack(vertical: true, gap: 3)
                 .Add(outHeaderText)
                 .Add(MachineHelper.WrapInIntake(outSlot))
-                .Add(exportBtn)
+                .Add(solventLabel)
+                .Add(solventBar)
                 .SetAlign(MachineryStack.Align.Center)
-                .SetMainAlign(MachineryStack.Align.Start);
+                .SetMainAlign(MachineryStack.Align.Start)
+                .SetStretch(solventLabel);
 
-            var ioRow = new MachineryStack(vertical: false, gap: 8)
-                .Add(inCol)
-                .Add(outCol)
-                .SetAlign(MachineryStack.Align.Start)
-                .SetMainAlign(MachineryStack.Align.Center);
+            // ---------- 导出页 ----------
+            void SetExportWant(double ml)
+            {
+                exportMax = false;
+                exportWantUl = MlToUl(ml);
+                refreshUi?.Invoke(true);
+            }
 
-            // Synthesis buttons directly on the same page
+            var exportNameText = new StaticLabelWidget(OP_W, 16, 9, HorizontalAlignmentOptions.Left);
+            var exportInput = new NumberInputWidget(136, 28, 14, "mL", 20,
+                onBegin: () => { exportMaxSnap = exportMax; exportWantSnap = exportWantUl; },
+                onLive: SetExportWant,
+                onCommit: SetExportWant,
+                onCancel: () =>
+                {
+                    exportMax = exportMaxSnap;
+                    exportWantUl = exportWantSnap;
+                    refreshUi?.Invoke(true);
+                });
+            var exportMaxBtn = new MachineryButton(Loc.T("ui_btn_max"), () =>
+            {
+                exportMax = true;
+                refreshUi?.Invoke(true);
+            }, 62, 28).SetFillWidth(false);
+            var exportSlider = new MachinerySlider(1f, OP_W).SetFillWidth(false);
+            exportSlider.onChanged = v =>
+            {
+                exportMax = v >= 0.9999f;
+                exportWantUl = exportMax ? exportLimitUl : SnapAmount((long)(exportLimitUl * (double)v), exportLimitUl);
+                refreshUi?.Invoke(true);
+            };
+            var exportLimitText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Right);
+            var outStatusText = new StaticLabelWidget(OP_W, 12, 7, HorizontalAlignmentOptions.Center);
+            var exportBtn = new MachineryButton(Loc.T("ui_btn_export"), () =>
+            {
+                RunSafely(() => TryExportBottom(machine, batterySlot, outSlot, exportMax ? long.MaxValue : exportWantUl));
+            }, OP_W, 24).SetFillWidth(false);
+
+            var exportPage = new FixedPage(OP_W, OP_H)
+                .Add(exportNameText, 0, 4)
+                .Add(exportInput, 0, 24)
+                .Add(exportMaxBtn, 142, 24)
+                .Add(exportSlider, 0, 60)
+                .Add(exportLimitText, 0, 72)
+                .Add(outStatusText, 0, 88)
+                .Add(exportBtn, 0, 106);
+
+            // ---------- 调配页 ----------
+            string presetBtnLabel = "";
+            var presetBtn = new MachineryButton("", () =>
+            {
+                if (machine == null) return;
+                EnsureMix();
+                OpenPopup(machine, Loc.T("ui_mix_popup_preset"), BuildPresetEntries(machine, mix), key =>
+                    EditMix(m =>
+                    {
+                        m.ReplaceParts(MixPresets.GetParts(key, machine));
+                        m.PresetKey = key;
+                        m.Modified = false;
+                        if (m.TotalUl <= 0L) m.TotalUl = MixRecipe.DEFAULT_TOTAL_UL;
+                    }, commit: true, partsChanged: false));
+            }, 138, 20).SetFillWidth(false);
+            var addLiquidBtn = new MachineryButton(Loc.T("ui_mix_add"), () =>
+            {
+                if (machine == null) return;
+                EnsureMix();
+                List<PopupEntry> entries = BuildLiquidEntries(machine, mix);
+                if (entries.Count == 0) return;
+                OpenPopup(machine, Loc.T("ui_mix_popup_liquid"), entries, id =>
+                    EditMix(m => m.AddPart(id), commit: true));
+            }, 62, 20).SetFillWidth(false);
+
+            var mixTotalLabel = new StaticLabelWidget(34, 24, 8, HorizontalAlignmentOptions.Left);
+            mixTotalLabel.Set(Loc.T("ui_mix_total"), MachineryStyle.VALUE_TEXT);
+            var mixTotalInput = new NumberInputWidget(102, 24, 12, "mL", 18,
+                onBegin: BeginMixEdit,
+                onLive: v => EditMix(m => m.SetTotal(MlToUl(v)), commit: false, partsChanged: false),
+                onCommit: v => EditMix(m => m.SetTotal(MlToUl(v)), commit: true, partsChanged: false),
+                onCancel: CancelMixEdit);
+            var mixMaxBtn = new MachineryButton(Loc.T("ui_btn_max"), () =>
+            {
+                if (machine == null) return;
+                EnsureMix();
+                GameItem c = outSlot.childItem;
+                long free = IsLiquidContainer(c) ? WaterHelper.GetFreeCapacity(c) : long.MaxValue;
+                long max = mix.MaxTotalUl(SplitterTank.LoadFrom(machine), free);
+                if (max > 0L) EditMix(m => m.SetTotal(max), commit: true, partsChanged: false);
+            }, 62, 24).SetFillWidth(false);
+
+            var mixPage = new FixedPage(OP_W, OP_H)
+                .Add(presetBtn, 0, 2)
+                .Add(addLiquidBtn, 142, 2)
+                .Add(mixTotalLabel, 0, 25)
+                .Add(mixTotalInput, 36, 25)
+                .Add(mixMaxBtn, 142, 25);
+
+            const int MIX_ROWS = MixRecipe.MAX_PARTS;
+            const int MIX_ROW_Y = 52;
+            const int MIX_ROW_STEP = 17;
+            var rowNames = new StaticLabelWidget[MIX_ROWS];
+            var rowPercents = new NumberInputWidget[MIX_ROWS];
+            var rowAmounts = new NumberInputWidget[MIX_ROWS];
+            var rowDeletes = new MachineryButton[MIX_ROWS];
+            for (int i = 0; i < MIX_ROWS; i++)
+            {
+                int row = i;
+                int y = MIX_ROW_Y + row * MIX_ROW_STEP;
+                rowNames[row] = new StaticLabelWidget(60, 16, 7, HorizontalAlignmentOptions.Left);
+                rowPercents[row] = new NumberInputWidget(58, 16, 8, "%", 8,
+                    onBegin: BeginMixEdit,
+                    onLive: v => EditMix(m => m.SetPercent(row, v), commit: false),
+                    onCommit: v => EditMix(m => m.SetPercent(row, v), commit: true),
+                    onCancel: CancelMixEdit);
+                rowAmounts[row] = new NumberInputWidget(66, 16, 8, "mL", 12,
+                    onBegin: BeginMixEdit,
+                    onLive: v => EditMix(m => m.SetAmount(row, MlToUl(v)), commit: false),
+                    onCommit: v => EditMix(m => m.SetAmount(row, MlToUl(v)), commit: true),
+                    onCancel: CancelMixEdit);
+                rowDeletes[row] = new MachineryButton("x", () => EditMix(m => m.RemovePart(row), commit: true), 16, 16)
+                    .SetFillWidth(false);
+                mixPage.Add(rowNames[row], 0, y)
+                    .Add(rowPercents[row], 61, y)
+                    .Add(rowAmounts[row], 120, y)
+                    .Add(rowDeletes[row], 188, y);
+            }
+
+            var mixPurityText = new StaticLabelWidget(OP_W, 12, 8, HorizontalAlignmentOptions.Center);
+            var mixStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Center);
+            var mixPourBtn = new MachineryButton(Loc.T("ui_mix_pour"), () =>
+            {
+                RunSafely(() =>
+                {
+                    EnsureMix();
+                    TryPourMix(machine, batterySlot, outSlot, mix);
+                });
+            }, 88, 20).SetFillWidth(false);
+            var mixSaveBtn = new MachineryButton(Loc.T("ui_mix_save"), () =>
+            {
+                if (machine == null) return;
+                EnsureMix();
+                string key = MixPresets.SaveNew(machine, mix);
+                if (key == null) return;
+                EditMix(m => { m.PresetKey = key; m.Modified = false; }, commit: true, partsChanged: false);
+            }, 62, 20).SetFillWidth(false);
+            var mixDeleteBtn = new MachineryButton(Loc.T("ui_mix_delete"), () =>
+            {
+                if (machine == null) return;
+                EnsureMix();
+                MixPresets.Delete(machine, mix.PresetKey);
+                EditMix(m => m.PresetKey = MixPresets.KEY_BLANK, commit: true);
+            }, 48, 20).SetFillWidth(false);
+            mixPage.Add(mixPurityText, 0, 173)
+                .Add(mixStatusText, 0, 186)
+                .Add(mixPourBtn, 0, 198)
+                .Add(mixSaveBtn, 91, 198)
+                .Add(mixDeleteBtn, 156, 198);
+
+            // ---------- 合成页 ----------
+            var recipeNameText = new StaticLabelWidget(OP_W, 14, 9, HorizontalAlignmentOptions.Left);
+            var recipeStatusText = new StaticLabelWidget(OP_W, 12, 7, HorizontalAlignmentOptions.Left);
             var selectRecipeBtn = new MachineryButton(Loc.T("ui_btn_select_recipe"), () =>
             {
                 if (machine == null) return;
                 OpenRecipePopup(machine, () => refreshUi?.Invoke(true));
-            }, 88, 16).SetFillWidth(false);
-
+            }, OP_W, 20).SetFillWidth(false);
             var synthBtn = new MachineryButton(Loc.T("ui_btn_synthesize"), () =>
             {
                 RunSafely(() => TrySynthesize(machine, batterySlot));
-            }, 88, 16).SetFillWidth(false);
+            }, OP_W, 24).SetFillWidth(false);
+            var synthPage = new FixedPage(OP_W, OP_H)
+                .Add(selectRecipeBtn, 0, 4)
+                .Add(recipeNameText, 0, 32)
+                .Add(recipeStatusText, 0, 50)
+                .Add(synthBtn, 0, 68);
 
-            var synthBtnRow = new MachineryStack(vertical: false, gap: 4)
-                .Add(selectRecipeBtn)
-                .Add(synthBtn)
-                .SetAlign(MachineryStack.Align.Center);
+            var opTabs = new MachineryTabs();
+            opTabs.AddTab(Loc.T("ui_tab_export"), exportPage);
+            opTabs.AddTab(Loc.T("ui_tab_mix"), mixPage);
+            opTabs.AddTab(Loc.T("ui_tab_synth"), synthPage);
 
-            var opStack = new MachineryStack(vertical: true, gap: 3)
-                .Add(ioRow)
-                .Add(outStatusText)
-                .Add(solventLabel)
-                .Add(solventBar)
-                .Add(synthBtnRow)
-                .Add(recipeNameText)
-                .Add(recipeStatusText)
-                .SetAlign(MachineryStack.Align.Center)
-                .SetMainAlign(MachineryStack.Align.Start);
+            void RefreshExportPage(SplitterTank t, GameItem outItem, int outFree, bool hasPower)
+            {
+                long limit = outFree > 0 ? ComputeExportAmountUl(t, outFree) : 0L;
+                exportLimitUl = limit;
+                long amount = exportMax ? limit : Math.Min(exportWantUl, limit);
+
+                if (t.Layers.Count == 0)
+                    exportNameText.Set(Loc.T("tank_empty"), ColInfo);
+                else
+                    exportNameText.Set(Loc.T("ui_inspect_bottom_fmt",
+                        Loc.LiquidName(t.Layers[0].LiquidId),
+                        SplitterTank.FormatVolume(t.Layers[0].AmountUl)), ColBottom);
+
+                exportInput.Set(FormatMl(limit > 0L || exportMax ? amount : exportWantUl), MachineryStyle.VALUE_TEXT);
+                // 原版滑块的 SetDisabled 会中断正在进行的拖动，只在状态真的变化时调用
+                if (exportSlider.isDisabled != (limit <= 0L)) exportSlider.SetDisabled(limit <= 0L);
+                exportSlider.SetValue(limit > 0L ? (float)((double)amount / limit) : 0f);
+                exportLimitText.Set(limit > 0L ? Loc.T("ui_export_limit_fmt", SplitterTank.FormatVolume(limit)) : "", ColInfo);
+
+                bool ready = false;
+                if (t.Layers.Count == 0)
+                    outStatusText.Set("", ColInfo);
+                else if (outItem == null)
+                    outStatusText.Set(Loc.T("status_no_container"), ColInfo);
+                else if (outFree <= 0)
+                    outStatusText.Set(Loc.T("ui_out_container_full"), ColError);
+                else if (limit <= 0L)
+                    outStatusText.Set(Loc.T("status_no_solvent"), ColError);
+                else if (amount <= 0L)
+                    outStatusText.Set("", ColInfo);
+                else if (!hasPower)
+                    outStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                else
+                {
+                    outStatusText.Set(DescribeCost(t, amount), ColReady);
+                    ready = true;
+                }
+                exportBtn.SetDisabled(!ready);
+            }
+
+            void RefreshMixPage(SplitterTank t, GameItem outItem, int outFree, bool hasPower)
+            {
+                EnsureMix();
+                long[] amounts = mix.ComputeAmounts();
+
+                string presetLabel = Loc.T("ui_mix_preset_fmt", MixPresets.DisplayName(mix.PresetKey) + (mix.Modified ? " *" : ""));
+                if (!string.Equals(presetLabel, presetBtnLabel, StringComparison.Ordinal))
+                {
+                    presetBtnLabel = presetLabel;
+                    presetBtn.SetText(presetLabel);
+                }
+
+                mixTotalInput.Set(FormatMl(mix.TotalUl), MachineryStyle.VALUE_TEXT);
+                for (int i = 0; i < MIX_ROWS; i++)
+                {
+                    bool used = i < mix.Parts.Count;
+                    if (used)
+                    {
+                        MixPart part = mix.Parts[i];
+                        Color col = amounts[i] > t.GetAmountUl(part.LiquidId) ? ColError : MachineryStyle.VALUE_TEXT;
+                        rowNames[i].Set(Loc.LiquidName(part.LiquidId), col);
+                        rowPercents[i].Set((part.Share * 100.0).ToString("0.####", CultureInfo.InvariantCulture), MachineryStyle.VALUE_TEXT);
+                        rowAmounts[i].Set(FormatMl(amounts[i]), col);
+                    }
+                    else
+                    {
+                        rowNames[i].Set("", ColInfo);
+                    }
+                    rowPercents[i].SetVisible(used);
+                    rowAmounts[i].SetVisible(used);
+                    if (rowDeletes[i].handler.gameObject.activeSelf != used)
+                        rowDeletes[i].handler.gameObject.SetActive(used);
+                }
+
+                GameItem container = IsLiquidContainer(outItem) ? outItem : null;
+                mixPurityText.Set(DescribePurity(mix, amounts, container), ColHover);
+
+                MixCheck check = CheckMix(t, mix, amounts, container != null, outFree);
+                if (!check.Ok)
+                    mixStatusText.Set(check.Message, check.IsHint ? ColInfo : ColError);
+                else if (!hasPower)
+                    mixStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                else
+                    mixStatusText.Set(DescribeCost(t, mix.TotalUl), ColReady);
+
+                mixPourBtn.SetDisabled(!check.Ok || !hasPower);
+                addLiquidBtn.SetDisabled(mix.Parts.Count >= MIX_ROWS || t.Layers.Count == 0);
+                mixMaxBtn.SetDisabled(mix.Parts.Count == 0);
+                mixSaveBtn.SetDisabled(mix.Parts.Count == 0 || !mix.Modified || MixPresets.LoadSaved(machine).Count >= MixPresets.MAX_SAVED);
+                mixDeleteBtn.SetDisabled(!MixPresets.IsSaved(mix.PresetKey));
+            }
 
             refreshUi = force =>
             {
@@ -510,12 +805,8 @@ namespace HypertechFluidSplitter
                 bool hasPower = batItem != null && PowerHelper.CanDrawPowerSource(batItem, Ids.POWER_COST);
                 bool lossless = SplitterTank.IsLosslessFast(machine);
 
-                int inVol = (inItem != null && inItem.IsTag(WaterHelper.LIQUID_CONTAINER_TAG))
-                    ? WaterHelper.GetTotalVolume(inItem)
-                    : -1;
-                int outFree = (outItem != null && outItem.IsTag(WaterHelper.LIQUID_CONTAINER_TAG))
-                    ? WaterHelper.GetFreeCapacity(outItem)
-                    : -1;
+                int inVol = IsLiquidContainer(inItem) ? WaterHelper.GetTotalVolume(inItem) : -1;
+                int outFree = IsLiquidContainer(outItem) ? WaterHelper.GetFreeCapacity(outItem) : -1;
 
                 string sig = string.Concat(
                     rawLayers, "|",
@@ -525,6 +816,8 @@ namespace HypertechFluidSplitter
                     tankWidget.ScrollOffset.ToString(), "|",
                     inVol.ToString(), "|",
                     outFree.ToString(), "|",
+                    outItem == null ? "0" : RuntimeHelpers.GetHashCode(outItem).ToString(), "|",
+                    mixRev.ToString(), "|",
                     hasPower ? "1" : "0",
                     lossless ? "L" : "");
 
@@ -573,44 +866,9 @@ namespace HypertechFluidSplitter
                 else
                     inStatusText.Set("", ColInfo);
 
-                // 3) Manual Export button + minimal factual status only
-                if (totalLayers == 0 || outItem == null)
-                {
-                    outStatusText.Set("", ColInfo);
-                    exportBtn.SetDisabled(true);
-                }
-                else if (outFree <= 0)
-                {
-                    outStatusText.Set(Loc.T("ui_out_container_full"), ColError);
-                    exportBtn.SetDisabled(true);
-                }
-                else if (!t.HasSolventBudget)
-                {
-                    outStatusText.Set(Loc.T("status_no_solvent"), ColError);
-                    exportBtn.SetDisabled(true);
-                }
-                else
-                {
-                    FluidLayer bottom = t.Layers[0];
-                    long exportUl = ComputeExportAmountUl(t, outFree);
-                    if (exportUl <= 0L)
-                    {
-                        outStatusText.Set(Loc.T("status_no_solvent"), ColError);
-                        exportBtn.SetDisabled(true);
-                    }
-                    else if (!hasPower)
-                    {
-                        outStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
-                        exportBtn.SetDisabled(true);
-                    }
-                    else
-                    {
-                        outStatusText.Set(Loc.T("ui_out_ready_short",
-                            Loc.LiquidName(bottom.LiquidId),
-                            SplitterTank.FormatVolume(exportUl)), ColReady);
-                        exportBtn.SetDisabled(false);
-                    }
-                }
+                // 3) 导出页与调配页
+                RefreshExportPage(t, outItem, outFree, hasPower);
+                if (opened) RefreshMixPage(t, outItem, outFree, hasPower);
 
                 // 4) Solvent reserve bar
                 string solvStr = SplitterTank.FormatSolventMl(t.SolventUnits, alwaysFourDecimals: false);
@@ -669,10 +927,15 @@ namespace HypertechFluidSplitter
 
             window = MachineHelper.CreateMachineryWindow(true,
                 MachineHelper.PowerPanel(batterySlot),
+                MachineHelper.Panel(Loc.T("ui_panel_io"), ioCol, "io"),
                 MachineHelper.Panel(Loc.T("ui_panel_tank"), tankCol, "tank"),
-                MachineHelper.Panel(Loc.T("ui_panel_ops"), opStack, "ops"));
+                MachineHelper.Panel(Loc.T("ui_panel_ops"), opTabs, "ops"));
 
-            window.openCallback = (Action)Delegate.Combine(window.openCallback, (Action)(() => refreshUi(true)));
+            window.openCallback = (Action)Delegate.Combine(window.openCallback, (Action)(() =>
+            {
+                opened = true;
+                refreshUi(true);
+            }));
 
             machine = ItemDirectory.CreateEmptyItem(Ids.SPLITTER);
             machine.SetSpriteAndShapeFromMod(Ids.MOD, Ids.SPRITE_SPLITTER);
@@ -740,20 +1003,45 @@ namespace HypertechFluidSplitter
             return amt;
         }
 
-        private static bool TryExportBottom(GameItem machine, GameSlotInventory batterySlot, GameSlotInventory outSlot)
+        private static bool IsLiquidContainer(GameItem item) =>
+            item != null && item.IsTag(WaterHelper.LIQUID_CONTAINER_TAG);
+
+        // ---------- 输入框与滑块用的体积换算（界面用 mL，内部用 uL） ----------
+
+        private static long MlToUl(double ml) => (long)Math.Round(Math.Max(0.0, Math.Min(ml, 1e9)) * 1000.0);
+
+        private static string FormatMl(long ul) =>
+            (Math.Max(0L, ul) / 1000.0).ToString("0.###", CultureInfo.InvariantCulture);
+
+        // 拖滑块时把数值吸附到 1、2、5 × 10ⁿ 的整刻度上，避免拖出一串零碎的小数
+        private static long SnapAmount(long rawUl, long limitUl)
         {
-            if (machine == null || batterySlot?.childItem == null || outSlot?.childItem == null) return false;
+            if (limitUl <= 0L) return 0L;
+            double target = limitUl / 200.0;
+            long step = 1L;
+            while (step * 10L <= target) step *= 10L;
+            if (step * 5L <= target) step *= 5L;
+            else if (step * 2L <= target) step *= 2L;
+            long snapped = (rawUl + step / 2L) / step * step;
+            return Math.Max(0L, Math.Min(limitUl, snapped));
+        }
+
+        private static string DescribeCost(SplitterTank tank, long rawUl) =>
+            tank.Lossless
+                ? Loc.T("ui_cost_lossless_fmt", Ids.POWER_COST)
+                : Loc.T("ui_cost_fmt", Ids.POWER_COST, SplitterTank.FormatSolventMl(tank.SolventCostFor(rawUl)));
+
+        private static bool TryExportBottom(
+            GameItem machine, GameSlotInventory batterySlot, GameSlotInventory outSlot, long requestedUl)
+        {
+            if (machine == null || batterySlot?.childItem == null || !IsLiquidContainer(outSlot?.childItem)) return false;
             GameItem outContainer = outSlot.childItem;
-            if (!outContainer.IsTag(WaterHelper.LIQUID_CONTAINER_TAG)) return false;
 
             SplitterTank tank = SplitterTank.LoadFrom(machine);
             if (tank.Layers.Count == 0 || !tank.HasSolventBudget) return false;
 
-            int outFree = WaterHelper.GetFreeCapacity(outContainer);
-            if (outFree <= 0) return false;
-
-            FluidLayer bottom = tank.Layers[0];
-            long exportUl = ComputeExportAmountUl(tank, outFree);
+            string liquidId = tank.Layers[0].LiquidId;
+            long exportUl = Math.Min(requestedUl, ComputeExportAmountUl(tank, WaterHelper.GetFreeCapacity(outContainer)));
             if (exportUl <= 0L) return false;
 
             long solventCost = tank.SolventCostFor(exportUl);
@@ -766,21 +1054,137 @@ namespace HypertechFluidSplitter
             long drained = tank.DrainBottom(exportUl);
             tank.SaveTo(machine);
 
-            int addInt = (int)Math.Min(int.MaxValue, drained);
-            if (addInt > 0)
+            PourIntoContainer(outContainer, new[] { liquidId }, new[] { drained });
+            return true;
+        }
+
+        private static void PourIntoContainer(GameItem container, string[] liquidIds, long[] amounts)
+        {
+            long total = 0L;
+            for (int i = 0; i < amounts.Length; i++) total += amounts[i];
+            if (total > 0L)
             {
-                outContainer.SyncModifiedState();
-                ChemicalHelper.HandleReceiveLiquidTemp(outContainer, addInt, ChemicalHelper.AMBIENT_TEMPERATURE);
-                WaterHelper.AddLiquid(outContainer, bottom.LiquidId, addInt);
-                outContainer.SyncModifiedState();
-                WaterFeatureHelper.OnLiquidChanged(outContainer, exposeFeature: true);
-                SpriteHelper.UpdateWaterContainerSprite(outContainer);
-                WaterHelper.UpdateWaterBottleSound(outContainer);
+                container.SyncModifiedState();
+                ChemicalHelper.HandleReceiveLiquidTemp(
+                    container, (int)Math.Min(int.MaxValue, total), ChemicalHelper.AMBIENT_TEMPERATURE);
+                for (int i = 0; i < amounts.Length; i++)
+                {
+                    if (amounts[i] > 0L)
+                        WaterHelper.AddLiquid(container, liquidIds[i], (int)Math.Min(int.MaxValue, amounts[i]));
+                }
+                container.SyncModifiedState();
+                WaterFeatureHelper.OnLiquidChanged(container, exposeFeature: true);
+                SpriteHelper.UpdateWaterContainerSprite(container);
+                WaterHelper.UpdateWaterBottleSound(container);
             }
 
             AudioHelper.PourWater();
             OverlayHandler.current?.UpdateInventoryStateUI();
+        }
+
+        // ---------- 调配：按配方从罐里同时取多种液体，一次倒进容器 ----------
+
+        private struct MixCheck
+        {
+            public bool Ok;
+            public bool IsHint; // 只是还没准备好，不算错误
+            public string Message;
+
+            public static MixCheck Hint(string message) => new MixCheck { IsHint = true, Message = message };
+            public static MixCheck Error(string message) => new MixCheck { Message = message };
+        }
+
+        private static MixCheck CheckMix(SplitterTank tank, MixRecipe mix, long[] amounts, bool hasContainer, int containerFreeUl)
+        {
+            if (mix.Parts.Count == 0) return MixCheck.Hint(Loc.T("status_mix_empty"));
+            if (mix.TotalUl <= 0L) return MixCheck.Hint(Loc.T("status_mix_no_total"));
+
+            int shortage = mix.FirstShortage(tank, amounts);
+            if (shortage >= 0)
+            {
+                string id = mix.Parts[shortage].LiquidId;
+                return MixCheck.Error(Loc.T("status_mix_short_fmt", Loc.LiquidName(id),
+                    SplitterTank.FormatVolume(amounts[shortage] - tank.GetAmountUl(id))));
+            }
+            if (!hasContainer) return MixCheck.Hint(Loc.T("status_no_container"));
+            if (containerFreeUl <= 0) return MixCheck.Error(Loc.T("ui_out_container_full"));
+            if (mix.TotalUl > containerFreeUl)
+                return MixCheck.Error(Loc.T("status_container_room_fmt", SplitterTank.FormatVolume(containerFreeUl)));
+            if (tank.SolventCostFor(mix.TotalUl) > tank.SolventUnits)
+                return MixCheck.Error(Loc.T("status_no_solvent"));
+            return new MixCheck { Ok = true };
+        }
+
+        private static bool TryPourMix(
+            GameItem machine, GameSlotInventory batterySlot, GameSlotInventory outSlot, MixRecipe mix)
+        {
+            if (machine == null || mix == null || batterySlot?.childItem == null || !IsLiquidContainer(outSlot?.childItem)) return false;
+            GameItem container = outSlot.childItem;
+
+            SplitterTank tank = SplitterTank.LoadFrom(machine);
+            long[] amounts = mix.ComputeAmounts();
+            if (!CheckMix(tank, mix, amounts, true, WaterHelper.GetFreeCapacity(container)).Ok) return false;
+
+            if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+            if (!PowerHelper.DrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+
+            tank.DeductSolvent(tank.SolventCostFor(mix.TotalUl));
+            var ids = new string[amounts.Length];
+            var removed = new long[amounts.Length];
+            for (int i = 0; i < amounts.Length; i++)
+            {
+                ids[i] = mix.Parts[i].LiquidId;
+                if (amounts[i] > 0L) removed[i] = tank.RemoveFluid(ids[i], amounts[i]);
+            }
+            tank.SaveTo(machine);
+
+            PourIntoContainer(container, ids, removed);
             return true;
+        }
+
+        // 预览纯度：占比最大的成分 × 10000 / 总量，与原版 WaterHelper.GetWaterPurity 的取整一致。
+        // 容器里原本有液体时，把它们一起算进去，显示的就是倒完以后的结果。
+        private static string DescribePurity(MixRecipe mix, long[] amounts, GameItem container)
+        {
+            if (mix.Parts.Count == 0 || mix.TotalUl <= 0L) return "";
+
+            var sums = new Dictionary<string, long>();
+            for (int i = 0; i < amounts.Length; i++) sums[mix.Parts[i].LiquidId] = amounts[i];
+
+            bool hadLiquid = false;
+            if (container != null)
+            {
+                int[] existing = WaterHelper.GetLiquidParts(container);
+                for (int i = 0; i < existing.Length; i++)
+                {
+                    if (existing[i] <= 0) continue;
+                    hadLiquid = true;
+                    string id = Liquid.Liquids[i].identifier;
+                    sums.TryGetValue(id, out long had);
+                    sums[id] = had + existing[i];
+                }
+            }
+
+            long total = 0L;
+            long top = 0L;
+            string topId = null;
+            foreach (KeyValuePair<string, long> kv in sums)
+            {
+                total += kv.Value;
+                if (kv.Value > top || (kv.Value == top && kv.Key == Liquid.LIQUID_WATER))
+                {
+                    top = kv.Value;
+                    topId = kv.Key;
+                }
+            }
+            if (total <= 0L || topId == null) return "";
+
+            int purity = (int)(top * 10000L / total);
+            string name = topId == Liquid.LIQUID_WATER
+                ? WaterFeatureHelper.GetWaterDisplayName(purity)
+                : Loc.LiquidName(topId);
+            return Loc.T(hadLiquid ? "ui_mix_purity_after_fmt" : "ui_mix_purity_fmt",
+                name, WaterFeatureHelper.FormatPurityPercentage(purity));
         }
 
         private static bool TrySynthesize(GameItem machine, GameSlotInventory batterySlot)
@@ -849,26 +1253,118 @@ namespace HypertechFluidSplitter
             }
         }
 
-        // ---------- Reuse vanilla ChemFinisherUIManager scroll popup safely (Recipes only) ----------
+        // ---------- 复用原版 ChemFinisherUIManager 的滚动弹窗：选配方、选预设、选液体 ----------
 
-        public static void OpenRecipePopup(GameItem machine, Action onChanged)
+        private sealed class PopupEntry
         {
-            if (machine == null) return;
-            activePopupRefresh = onChanged;
+            public string Id;
+            public string Title;
+            public string Detail = "";
+            public string Status = "";
+            public bool Selected;
+        }
+
+        private static List<PopupEntry> BuildPresetEntries(GameItem machine, MixRecipe current)
+        {
+            var keys = new List<string>();
+            foreach (int id in MixPresets.LoadSaved(machine).Keys) keys.Add(MixPresets.SavedKey(id));
+            for (int grade = 0; grade < MixPresets.WATER_COUNT; grade++) keys.Add(MixPresets.WaterKey(grade));
+            keys.Add(MixPresets.KEY_BLANK);
+
+            SplitterTank tank = SplitterTank.LoadFrom(machine);
+            var entries = new List<PopupEntry>();
+            foreach (string key in keys)
+            {
+                List<MixPart> parts = MixPresets.GetParts(key, machine);
+                var detail = new System.Text.StringBuilder();
+                string missing = null;
+                for (int i = 0; i < parts.Count; i++)
+                {
+                    string name = Loc.LiquidName(parts[i].LiquidId);
+                    if (i < 3)
+                    {
+                        if (i > 0) detail.Append(" + ");
+                        detail.Append(name).Append(' ')
+                            .Append((parts[i].Share * 100.0).ToString("0.##", CultureInfo.InvariantCulture)).Append('%');
+                    }
+                    else if (i == 3) detail.Append(" + ...");
+                    if (missing == null && tank.GetAmountUl(parts[i].LiquidId) <= 0L) missing = name;
+                }
+                entries.Add(new PopupEntry
+                {
+                    Id = key,
+                    Title = MixPresets.DisplayName(key),
+                    Detail = detail.ToString(),
+                    Status = missing == null ? "" : Loc.T("status_missing_input", missing),
+                    Selected = current.PresetKey == key
+                });
+            }
+            return entries;
+        }
+
+        private static List<PopupEntry> BuildLiquidEntries(GameItem machine, MixRecipe current)
+        {
+            var entries = new List<PopupEntry>();
+            foreach (FluidLayer layer in SplitterTank.LoadFrom(machine).Layers)
+            {
+                if (current.IndexOf(layer.LiquidId) >= 0) continue;
+                entries.Add(new PopupEntry
+                {
+                    Id = layer.LiquidId,
+                    Title = Loc.LiquidName(layer.LiquidId),
+                    Detail = SplitterTank.FormatVolume(layer.AmountUl)
+                });
+            }
+            return entries;
+        }
+
+        private static void OpenRecipePopup(GameItem machine, Action onChanged)
+        {
+            SplitterTank tank = SplitterTank.LoadFrom(machine);
+            var entries = new List<PopupEntry>();
+            foreach (SplitterRecipes.Recipe r in SplitterRecipes.All)
+            {
+                SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(tank, r);
+                string status;
+                if (ev.CanRun)
+                    status = Loc.T("ui_popup_ready_fmt", SplitterTank.FormatVolume(ev.Output1Ul), Loc.LiquidName(r.PrimaryOutputId));
+                else
+                    status = string.IsNullOrEmpty(ev.FailArg)
+                        ? Loc.T(ev.FailKey ?? "status_no_recipe")
+                        : Loc.T(ev.FailKey, ev.FailArg);
+                entries.Add(new PopupEntry
+                {
+                    Id = r.Id,
+                    Title = Loc.T(r.NameKey),
+                    Detail = Loc.T(r.DescKey),
+                    Status = status,
+                    Selected = tank.SelectedRecipeId == r.Id
+                });
+            }
+            OpenPopup(machine, Loc.T("ui_popup_title"), entries, id =>
+            {
+                if (SplitterRecipes.FindById(id) == null) return;
+                SplitterTank t = SplitterTank.LoadFrom(machine);
+                t.SelectedRecipeId = id;
+                t.SaveTo(machine);
+                onChanged?.Invoke();
+            });
+        }
+
+        private static void OpenPopup(GameItem machine, string title, List<PopupEntry> entries, Action<string> onSelect)
+        {
+            if (machine == null || entries.Count == 0) return;
             if (ChemFinisherUIManager.Instance != null)
             {
+                popupTitle = title;
+                popupEntries = entries;
+                popupSelect = onSelect;
                 ChemFinisherUIManager.Instance.OpenUI(machine);
                 return;
             }
-            SplitterTank t = SplitterTank.LoadFrom(machine);
-            int cur = -1;
-            for (int i = 0; i < SplitterRecipes.All.Length; i++)
-            {
-                if (SplitterRecipes.All[i].Id == t.SelectedRecipeId) { cur = i; break; }
-            }
-            t.SelectedRecipeId = SplitterRecipes.All[(cur + 1) % SplitterRecipes.All.Length].Id;
-            t.SaveTo(machine);
-            onChanged?.Invoke();
+            // 没有弹窗可用的场景：直接切到下一项
+            int cur = entries.FindIndex(e => e.Selected);
+            onSelect(entries[(cur + 1) % entries.Count].Id);
         }
 
         private static TextMeshProUGUI FindHeaderTmp(ChemFinisherUIManager ui)
@@ -894,7 +1390,8 @@ namespace HypertechFluidSplitter
             if (headerOwnedByUs && cachedHeaderTmp != null && !string.IsNullOrEmpty(savedHeaderTitle))
                 cachedHeaderTmp.text = savedHeaderTitle;
             headerOwnedByUs = false;
-            activePopupRefresh = null;
+            popupEntries = null;
+            popupSelect = null;
         }
 
         internal static bool HandlePopupOpen(ChemFinisherUIManager ui, GameItem machine)
@@ -906,6 +1403,7 @@ namespace HypertechFluidSplitter
             }
             if (ui.UIPanel == null || ui.LayoutGroup == null || ui.ChemFinishElementPrefab == null)
                 return true;
+            if (popupEntries == null) return false;
 
             ui.UIPanel.gameObject.SetActive(true);
             EmporiumAudioPlayer.Instance?.audioButton1?.Play();
@@ -915,40 +1413,24 @@ namespace HypertechFluidSplitter
             if (header != null)
             {
                 if (!headerOwnedByUs) savedHeaderTitle = header.text;
-                header.text = Loc.T("ui_popup_title");
+                header.text = popupTitle;
                 headerOwnedByUs = true;
             }
 
             for (int i = ui.LayoutGroup.transform.childCount - 1; i >= 0; i--)
                 UnityEngine.Object.Destroy(ui.LayoutGroup.transform.GetChild(i).gameObject);
 
-            SplitterTank t = SplitterTank.LoadFrom(machine);
-
-            for (int i = 0; i < SplitterRecipes.All.Length; i++)
+            foreach (PopupEntry entry in popupEntries)
             {
-                SplitterRecipes.Recipe r = SplitterRecipes.All[i];
                 GameObject go = UnityEngine.Object.Instantiate(ui.ChemFinishElementPrefab, ui.LayoutGroup.transform);
                 ChemFinishElement elem = go.GetComponent<ChemFinishElement>();
                 if (elem == null) continue;
 
-                SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(t, r);
-                bool selected = t.SelectedRecipeId == r.Id;
-                elem.identifier = POPUP_RECIPE_PREFIX + r.Id;
+                elem.identifier = POPUP_ENTRY_PREFIX + entry.Id;
                 if (elem.displayTMP != null)
-                    elem.displayTMP.text = (selected ? Loc.T("ui_popup_selected_prefix") : "") + Loc.T(r.NameKey);
-                if (elem.volumeTMP != null)
-                    elem.volumeTMP.text = Loc.T(r.DescKey);
-                if (elem.dryTMP != null)
-                {
-                    if (ev.CanRun)
-                        elem.dryTMP.text = Loc.T("ui_popup_ready_fmt",
-                            SplitterTank.FormatVolume(ev.Output1Ul),
-                            Loc.LiquidName(r.PrimaryOutputId));
-                    else
-                        elem.dryTMP.text = string.IsNullOrEmpty(ev.FailArg)
-                            ? Loc.T(ev.FailKey ?? "status_no_recipe")
-                            : Loc.T(ev.FailKey, ev.FailArg);
-                }
+                    elem.displayTMP.text = (entry.Selected ? Loc.T("ui_popup_selected_prefix") : "") + entry.Title;
+                if (elem.volumeTMP != null) elem.volumeTMP.text = entry.Detail;
+                if (elem.dryTMP != null) elem.dryTMP.text = entry.Status;
             }
 
             ScrollRect sr = ui.LayoutGroup.GetComponentInParent<ScrollRect>(includeInactive: true);
@@ -964,18 +1446,12 @@ namespace HypertechFluidSplitter
         internal static bool HandlePopupSelect(ChemFinisherUIManager ui, string identifier)
         {
             if (ui?.currentItem == null || !IsSplitter(ui.currentItem)) return true;
-            if (string.IsNullOrEmpty(identifier) || !identifier.StartsWith(POPUP_RECIPE_PREFIX, StringComparison.Ordinal)) return true;
+            if (string.IsNullOrEmpty(identifier) || !identifier.StartsWith(POPUP_ENTRY_PREFIX, StringComparison.Ordinal)) return true;
 
-            string recipeId = identifier.Substring(POPUP_RECIPE_PREFIX.Length);
-            if (SplitterRecipes.FindById(recipeId) != null)
-            {
-                SplitterTank t = SplitterTank.LoadFrom(ui.currentItem);
-                t.SelectedRecipeId = recipeId;
-                t.SaveTo(ui.currentItem);
-                activePopupRefresh?.Invoke();
-            }
+            Action<string> select = popupSelect;
             if (ui.UIPanel != null) ui.UIPanel.SetActive(false);
             RestoreHeaderIfOwned();
+            select?.Invoke(identifier.Substring(POPUP_ENTRY_PREFIX.Length));
             return false;
         }
 
