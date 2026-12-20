@@ -5,13 +5,13 @@ namespace HypertechFluidSplitter
 {
     // Vanilla liquid-to-liquid synthesis & extraction recipes inside the Hypertech Fluid Splitter.
     // Follows exact vanilla stoichiometry and vanilla catalyst semantics (catalysts are required
-    // in the tank, NOT consumed, and NOT counted toward raw material solvent cost; extraction
-    // catalysts follow vanilla's 5:1 full-yield curve).
+    // in the tank, NOT consumed, and NOT counted toward raw material solvent cost).
+    // 酒精和水不消耗，分小批反复用本来就能全程满产率，所以四条萃取配方只要罐里有就直接满产率。
     public static class SplitterRecipes
     {
         public enum RecipeKind
         {
-            Extraction,   // Mush + non-consumed solvent catalyst (5:1 full yield) -> Extract + Plant Matter
+            Extraction,   // 菌糊 / 豆糊 + 不消耗的酒精或水 -> 萃取液 + 植物质
             Nomore,       // 1 dream_cap_extract + 1 reducing_agent + non-consumed lipobond_agent -> 0.6 nomore + 0.4 debris
             Fanta,        // 1 methylol + 0.75 reducing_agent -> 0.1 fanta
         }
@@ -25,7 +25,7 @@ namespace HypertechFluidSplitter
             public string PrimaryInputId;
             public string SecondaryInputId;
             public string CatalystId;
-            public double CatalystFullRatio; // 5.0 for vanilla extractions, 0 for simple presence catalyst (lipobond)
+            public double CatalystFullRatio; // 满产率所需的催化剂倍数；0 = 罐里有就行
             public double MaxYield;
             public string PrimaryOutputId;
             public string ByproductOutputId;
@@ -59,7 +59,7 @@ namespace HypertechFluidSplitter
                 Kind = RecipeKind.Extraction,
                 PrimaryInputId = Liquid.LIQUID_DREAM_CAP_MUSH,
                 CatalystId = Liquid.LIQUID_ALCOHOL,
-                CatalystFullRatio = 5.0,
+                CatalystFullRatio = 0.0,
                 MaxYield = 0.50,
                 PrimaryOutputId = Liquid.LIQUID_DREAM_CAP_EXTRACT,
                 ByproductOutputId = Liquid.LIQUID_PLANT_MATTER,
@@ -72,7 +72,7 @@ namespace HypertechFluidSplitter
                 Kind = RecipeKind.Extraction,
                 PrimaryInputId = Liquid.LIQUID_NIGHTMARE_CAP_MUSH,
                 CatalystId = Liquid.LIQUID_ALCOHOL,
-                CatalystFullRatio = 5.0,
+                CatalystFullRatio = 0.0,
                 MaxYield = 0.50,
                 PrimaryOutputId = Liquid.LIQUID_NIGHTMARE_EXTRACT,
                 ByproductOutputId = Liquid.LIQUID_PLANT_MATTER,
@@ -85,7 +85,7 @@ namespace HypertechFluidSplitter
                 Kind = RecipeKind.Extraction,
                 PrimaryInputId = Liquid.LIQUID_COFFEE_MUSH,
                 CatalystId = Liquid.LIQUID_ALCOHOL,
-                CatalystFullRatio = 5.0,
+                CatalystFullRatio = 0.0,
                 MaxYield = 0.75,
                 PrimaryOutputId = Liquid.LIQUID_CAFFEINE,
                 ByproductOutputId = Liquid.LIQUID_PLANT_MATTER,
@@ -98,7 +98,7 @@ namespace HypertechFluidSplitter
                 Kind = RecipeKind.Extraction,
                 PrimaryInputId = Liquid.LIQUID_COFFEE_MUSH,
                 CatalystId = Liquid.LIQUID_WATER,
-                CatalystFullRatio = 5.0,
+                CatalystFullRatio = 0.0,
                 MaxYield = 0.125,
                 PrimaryOutputId = Liquid.LIQUID_CAFFEINE,
                 ByproductOutputId = Liquid.LIQUID_PLANT_MATTER,
