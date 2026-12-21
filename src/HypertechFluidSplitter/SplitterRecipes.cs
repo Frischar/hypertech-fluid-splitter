@@ -47,6 +47,9 @@ namespace HypertechFluidSplitter
             public long NetVolumeDeltaUl;
             public long SolventCostUnits;
             public bool LimitedBySolvent;
+            public long CatalystUl;     // 罐里的催化剂量（不消耗，预览用）
+            public long MaxOutput1Ul;   // 按罐里现有原料和溶剂，主产物最多能做多少
+            public bool MaxLimitedBySolvent; // 上限是不是被溶剂卡住的
         }
 
         public static readonly Recipe[] All =
@@ -143,8 +146,9 @@ namespace HypertechFluidSplitter
             return null;
         }
 
-        // Dry-run simulation (SIMULATE before EXECUTE). Never mutates the tank.
-        public static EvalResult Evaluate(SplitterTank tank, Recipe r)
+        // 试算（只算不动罐子）。wantOutUl 是想要的主产物量，long.MaxValue 表示按上限做。
+        // 先按原料、溶剂算出上限，再找出够做出 wantOutUl 的最少原料量。
+        public static EvalResult Evaluate(SplitterTank tank, Recipe r, long wantOutUl = long.MaxValue)
         {
             var res = new EvalResult();
             if (tank == null || r == null)
@@ -153,7 +157,7 @@ namespace HypertechFluidSplitter
                 return res;
             }
 
-            // 1. Check primary / secondary inputs exist
+            // 1. 主料、副料要有
             long avail1 = tank.GetAmountUl(r.PrimaryInputId);
             if (avail1 <= 0L)
             {
@@ -174,7 +178,7 @@ namespace HypertechFluidSplitter
                 }
             }
 
-            // 2. Check catalyst layer exists (not consumed)
+            // 2. 催化剂要有（不消耗）
             long availCat = 0L;
             if (!string.IsNullOrEmpty(r.CatalystId))
             {
@@ -186,113 +190,79 @@ namespace HypertechFluidSplitter
                     return res;
                 }
             }
+            res.CatalystUl = availCat;
 
-            // 3. Check solvent is non-empty
+            // 3. 溶剂不能为空
             if (!tank.HasSolventBudget)
             {
                 res.FailKey = "status_no_solvent";
                 return res;
             }
 
+            // 4. 上限：主料最多能投多少（u 指主料用量）
             long maxRawBySolvent = tank.MaxRawUlBySolvent();
+            long uMax;
+            bool limitedBySolvent;
 
             if (r.Kind == RecipeKind.Extraction)
             {
-                long reactUl = Math.Min(avail1, maxRawBySolvent);
-                while (reactUl > 0L && tank.SolventCostFor(reactUl) > tank.SolventUnits)
-                    reactUl--;
+                uMax = Math.Min(avail1, maxRawBySolvent);
+                while (uMax > 0L && tank.SolventCostFor(uMax) > tank.SolventUnits)
+                    uMax--;
 
-                if (reactUl <= 0L)
+                if (uMax <= 0L)
                 {
                     res.FailKey = "status_no_solvent";
                     return res;
                 }
-
-                double ratio = (double)availCat / (double)reactUl;
-                double yield = ratio >= r.CatalystFullRatio
-                    ? r.MaxYield
-                    : Math.Max(0.0, r.MaxYield * (ratio / r.CatalystFullRatio));
-
-                long out1 = (long)Math.Floor(reactUl * yield);
-                long out2 = reactUl - out1;
-
-                res.Input1Ul = reactUl;
-                res.RawTotalUl = reactUl;
-                res.Output1Ul = out1;
-                res.Output2Ul = out2;
-                res.NetVolumeDeltaUl = (out1 + out2) - reactUl; // 0
-                res.SolventCostUnits = tank.SolventCostFor(res.RawTotalUl);
-                res.CatalystRatio = ratio;
-                res.EffectiveYield = yield;
-                res.LowCatalystRatio = ratio < r.CatalystFullRatio;
-                res.LimitedBySolvent = reactUl < avail1;
+                limitedBySolvent = uMax < avail1;
             }
             else if (r.Kind == RecipeKind.Nomore)
             {
                 long maxByInputs = Math.Min(avail1, avail2);
-                long maxBySolvent = maxRawBySolvent / 2L;
-                long u = Math.Min(maxByInputs, maxBySolvent);
-                while (u > 0L && tank.SolventCostFor(u * 2L) > tank.SolventUnits)
-                    u--;
+                uMax = Math.Min(maxByInputs, maxRawBySolvent / 2L);
+                while (uMax > 0L && tank.SolventCostFor(uMax * 2L) > tank.SolventUnits)
+                    uMax--;
 
-                if (u <= 0L)
+                if (uMax <= 0L)
                 {
                     res.FailKey = "status_no_solvent";
                     return res;
                 }
-
-                long out1 = (u * 6L) / 10L;
-                long out2 = u - out1;
-
-                res.Input1Ul = u;
-                res.Input2Ul = u;
-                res.RawTotalUl = u * 2L;
-                res.Output1Ul = out1;
-                res.Output2Ul = out2;
-                res.NetVolumeDeltaUl = (out1 + out2) - res.RawTotalUl; // -u
-                res.SolventCostUnits = tank.SolventCostFor(res.RawTotalUl);
-                res.EffectiveYield = 0.60;
-                res.LimitedBySolvent = u < maxByInputs;
+                limitedBySolvent = uMax < maxByInputs;
             }
             else // RecipeKind.Fanta: 1 methylol + 0.75 reducing_agent -> 0.1 fanta
             {
                 long maxByReducing = (avail2 * 4L) / 3L;
                 long maxByInputs = Math.Min(avail1, maxByReducing);
                 long maxBySolvent = (maxRawBySolvent * 4L) / 7L;
-                long u = Math.Min(maxByInputs, maxBySolvent);
+                uMax = SnapFanta(Math.Min(maxByInputs, maxBySolvent));
 
-                // Snap to clean 20 uL multiples when >= 20 uL (20:15 -> 2 exact), or 10 uL when 10..19
-                if (u >= 20L)
-                    u = (u / 20L) * 20L;
-                else if (u >= 10L)
-                    u = 10L;
-                else
-                    u = 0L;
+                // 和 1.1.2 一样每次退 10 µL，保证「最大」时的结果不变
+                while (uMax >= 10L && (FantaReducingFor(uMax) > avail2 || tank.SolventCostFor(uMax + FantaReducingFor(uMax)) > tank.SolventUnits))
+                    uMax -= 10L;
 
-                long rNeed = u > 0L ? (u * 3L + 3L) / 4L : 0L;
-                while (u >= 10L && (rNeed > avail2 || tank.SolventCostFor(u + rNeed) > tank.SolventUnits))
-                {
-                    u -= 10L;
-                    rNeed = u > 0L ? (u * 3L + 3L) / 4L : 0L;
-                }
-
-                if (u < 10L)
+                if (uMax < 10L)
                 {
                     res.FailKey = maxByInputs < 10L ? "status_input_too_small" : "status_no_solvent";
                     return res;
                 }
-
-                long out1 = u / 10L;
-                res.Input1Ul = u;
-                res.Input2Ul = rNeed;
-                res.RawTotalUl = u + rNeed;
-                res.Output1Ul = out1;
-                res.Output2Ul = 0L;
-                res.NetVolumeDeltaUl = out1 - res.RawTotalUl;
-                res.SolventCostUnits = tank.SolventCostFor(res.RawTotalUl);
-                res.EffectiveYield = 0.10;
-                res.LimitedBySolvent = u < maxByInputs && maxBySolvent < maxByInputs;
+                limitedBySolvent = uMax < maxByInputs && maxBySolvent < maxByInputs;
             }
+
+            res.MaxOutput1Ul = Output1For(r, uMax, availCat);
+            res.MaxLimitedBySolvent = limitedBySolvent;
+
+            // 5. 按想要的产量缩到够用的最少原料
+            if (wantOutUl <= 0L)
+            {
+                res.FailKey = "status_synth_no_amount";
+                return res;
+            }
+
+            long u = wantOutUl >= res.MaxOutput1Ul ? uMax : UnitsFor(r, wantOutUl, uMax, availCat);
+            Fill(ref res, tank, r, u, availCat);
+            res.LimitedBySolvent = u == uMax && limitedBySolvent;
 
             if (res.NetVolumeDeltaUl > tank.FreeCapacityUl)
             {
@@ -310,10 +280,93 @@ namespace HypertechFluidSplitter
             return res;
         }
 
-        // Executes an already-validated recipe atomically on the tank.
-        public static bool Execute(SplitterTank tank, Recipe r, out EvalResult eval)
+        // 芬太按 20 µL 一档（20:15 正好整除），不到 20 µL 时只能做 10 µL
+        private static long SnapFanta(long u)
         {
-            eval = Evaluate(tank, r);
+            if (u >= 20L) return (u / 20L) * 20L;
+            if (u >= 10L) return 10L;
+            return 0L;
+        }
+
+        private static long FantaReducingFor(long u) => u > 0L ? (u * 3L + 3L) / 4L : 0L;
+
+        private static double ExtractionYield(Recipe r, long u, long availCat)
+        {
+            double ratio = (double)availCat / (double)u;
+            return ratio >= r.CatalystFullRatio
+                ? r.MaxYield
+                : Math.Max(0.0, r.MaxYield * (ratio / r.CatalystFullRatio));
+        }
+
+        // 主料用量 u 能做出多少主产物；u 越大产物越多（不会变少）
+        private static long Output1For(Recipe r, long u, long availCat)
+        {
+            if (u <= 0L) return 0L;
+            switch (r.Kind)
+            {
+                case RecipeKind.Extraction: return (long)Math.Floor(u * ExtractionYield(r, u, availCat));
+                case RecipeKind.Nomore: return (u * 6L) / 10L;
+                default: return u / 10L;
+            }
+        }
+
+        // 在 [1, uMax] 里二分找出产物 >= wantOutUl 的最少主料用量
+        private static long UnitsFor(Recipe r, long wantOutUl, long uMax, long availCat)
+        {
+            bool fanta = r.Kind == RecipeKind.Fanta;
+            long lo = 1L, hi = uMax;
+            while (lo < hi)
+            {
+                long mid = lo + (hi - lo) / 2L;
+                long um = fanta ? SnapFanta(mid) : mid;
+                if (Output1For(r, um, availCat) >= wantOutUl) hi = mid;
+                else lo = mid + 1L;
+            }
+            return fanta ? SnapFanta(lo) : lo;
+        }
+
+        private static void Fill(ref EvalResult res, SplitterTank tank, Recipe r, long u, long availCat)
+        {
+            if (r.Kind == RecipeKind.Extraction)
+            {
+                double yield = ExtractionYield(r, u, availCat);
+                long out1 = (long)Math.Floor(u * yield);
+                res.Input1Ul = u;
+                res.RawTotalUl = u;
+                res.Output1Ul = out1;
+                res.Output2Ul = u - out1;
+                res.CatalystRatio = (double)availCat / (double)u;
+                res.EffectiveYield = yield;
+                res.LowCatalystRatio = res.CatalystRatio < r.CatalystFullRatio;
+            }
+            else if (r.Kind == RecipeKind.Nomore)
+            {
+                long out1 = (u * 6L) / 10L;
+                res.Input1Ul = u;
+                res.Input2Ul = u;
+                res.RawTotalUl = u * 2L;
+                res.Output1Ul = out1;
+                res.Output2Ul = u - out1;
+                res.EffectiveYield = 0.60;
+            }
+            else
+            {
+                long rNeed = FantaReducingFor(u);
+                res.Input1Ul = u;
+                res.Input2Ul = rNeed;
+                res.RawTotalUl = u + rNeed;
+                res.Output1Ul = u / 10L;
+                res.Output2Ul = 0L;
+                res.EffectiveYield = 0.10;
+            }
+            res.NetVolumeDeltaUl = res.Output1Ul + res.Output2Ul - res.RawTotalUl;
+            res.SolventCostUnits = tank.SolventCostFor(res.RawTotalUl);
+        }
+
+        // 执行前重新试算一遍，通过了才动罐子
+        public static bool Execute(SplitterTank tank, Recipe r, long wantOutUl, out EvalResult eval)
+        {
+            eval = Evaluate(tank, r, wantOutUl);
             if (!eval.CanRun) return false;
 
             if (!tank.DeductSolvent(eval.SolventCostUnits)) return false;

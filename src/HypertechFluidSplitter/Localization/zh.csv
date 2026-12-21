@@ -33,6 +33,9 @@ ui_tab_export,导出
 ui_tab_mix,调配
 ui_tab_synth,合成
 ui_btn_export,导出底层
+ui_btn_destroy,销毁底层
+ui_btn_destroy_confirm,确认销毁
+ui_destroy_amount,销毁
 ui_btn_max,最大
 ui_export_limit_fmt,最多 {0}
 ui_cost_fmt,耗电 {0} kJ，溶剂 {1}
@@ -60,7 +63,8 @@ ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,万能溶剂：{0}
 ui_solvent_lossless,无损分离：不耗溶剂
 ui_out_container_full,容器已满
-ui_synth_out_short,-> {0} {1}
+ui_synth_amount,产量
+ui_synth_keep,不消耗
 ui_popup_title,选择配方
 ui_popup_selected_prefix,"[当前] "
 ui_popup_ready_fmt,{0} {1}
@@ -76,6 +80,7 @@ status_no_container,未放导出容器
 status_container_room_fmt,容器只能再装 {0}
 status_mix_empty,未添加液体
 status_mix_no_total,总量为 0
+status_synth_no_amount,产量为 0
 status_mix_under_fmt,合计 {0}%，还差 {1}%
 status_mix_over_fmt,合计 {0}%，超出 {1}%
 status_mix_short_fmt,缺：{0} {1}

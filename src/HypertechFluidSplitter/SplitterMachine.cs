@@ -21,6 +21,16 @@ namespace HypertechFluidSplitter
         private static readonly Color ColHover = new Color(0.72f, 0.92f, 0.96f, 1f);
         private static readonly Color ColInfo = MachineryStyle.BODY_TEXT;
 
+        // 合成页预览：最多 5 行（2 种原料 + 催化剂 + 2 种产物）
+        private const int SYNTH_ROWS = 5;
+        private const int SYNTH_ROW_Y = 81;
+        private const int SYNTH_ROW_STEP = 11;
+
+        // 销毁要点两次：第一次进入待确认，这么多秒内再点一次才执行
+        private const float DESTROY_CONFIRM_SECONDS = 3f;
+        // 两次点击至少隔这么久，连点两下不算确认
+        private const float DESTROY_MIN_GAP_SECONDS = 0.35f;
+
         private static readonly ConditionalWeakTable<GameItem, Action> LiveRefreshes =
             new ConditionalWeakTable<GameItem, Action>();
 
@@ -339,8 +349,10 @@ namespace HypertechFluidSplitter
             inHeaderText.Set(Loc.T("ui_slot_in"), MachineryStyle.VALUE_TEXT);
             outHeaderText.Set(Loc.T("ui_slot_out"), MachineryStyle.VALUE_TEXT);
 
-            // --- 操作列（第四列）：导出 / 调配 / 合成三页，窗口高度跟着当前页走 ---
+            // --- 操作列（第四列）：导出 / 调配 / 合成三页，三页一样高 ---
             const int OP_W = IO_COL_W * 2 + 8; // 180
+            // 三页一样高，按最高的调配页来，切换标签页时窗口不会忽高忽低
+            const int OP_H = 196;
 
             Action<bool> refreshUi = null;
             bool opened = false; // 窗口打开过才刷新调配页，避免游戏启动阶段过早读取液体名称
@@ -351,6 +363,28 @@ namespace HypertechFluidSplitter
             long exportLimitUl = 0L;
             bool exportMaxSnap = true;
             long exportWantSnap = 0L;
+
+            // 销毁组状态（导出页下半）：和导出组各管各的，上限只看底层的量和溶剂，不管导出容器
+            bool destroyMax = true;
+            long destroyWantUl = 0L;
+            long destroyLimitUl = 0L;
+            bool destroyMaxSnap = true;
+            long destroyWantSnap = 0L;
+            long destroyPlanUl = 0L;          // 界面上现在要销毁的量
+            string destroyPlanLiquid = null;  // 界面上现在要销毁的液体
+            bool destroyArmed = false;        // 第一次点过，等着再点一次确认
+            float destroyArmedAt = -1f;
+            long destroyArmedUl = 0L;         // 待确认时记下的量和液体，变了就取消确认
+            string destroyArmedLiquid = null;
+            string destroyBtnLabel = "";
+
+            // 合成页状态：synthMax 为真时跟着上限走，否则用玩家填的产量（主产物）
+            bool synthMax = true;
+            long synthWantUl = 0L;
+            long synthLimitUl = 0L;
+            bool synthMaxSnap = true;
+            long synthWantSnap = 0L;
+            string synthRecipeShown = null;
 
             // 调配页状态：mixSnap 是输入框开始编辑时的快照，输入过程始终从快照推算
             MixRecipe mix = null;
@@ -575,13 +609,97 @@ namespace HypertechFluidSplitter
                 RunSafely(() => TryExportBottom(machine, batterySlot, outSlot, exportMax ? long.MaxValue : exportWantUl));
             }, OP_W, 16).SetFillWidth(false);
 
-            var exportPage = new FixedPage(OP_W, 68)
+            // ---------- 导出页下半：销毁底层 ----------
+            void SetDestroyWant(double ml)
+            {
+                destroyMax = false;
+                destroyWantUl = MlToUl(ml);
+                refreshUi?.Invoke(true);
+            }
+
+            var destroyAmountLabel = new StaticLabelWidget(26, 18, 6, HorizontalAlignmentOptions.Left);
+            destroyAmountLabel.Set(Loc.T("ui_destroy_amount"), MachineryStyle.VALUE_TEXT);
+            var destroyInput = new NumberInputWidget(88, 18, 7, "mL", 12,
+                onBegin: () => { destroyMaxSnap = destroyMax; destroyWantSnap = destroyWantUl; },
+                onLive: SetDestroyWant,
+                onCommit: SetDestroyWant,
+                onCancel: () =>
+                {
+                    destroyMax = destroyMaxSnap;
+                    destroyWantUl = destroyWantSnap;
+                    refreshUi?.Invoke(true);
+                });
+            var destroyMaxBtn = new MachineryButton(Loc.T("ui_btn_max"), () =>
+            {
+                destroyMax = true;
+                refreshUi?.Invoke(true);
+            }, 60, 18).SetFillWidth(false);
+            var destroySlider = new MachinerySlider(1f, OP_W).SetFillWidth(false);
+            destroySlider.onChanged = v =>
+            {
+                destroyMax = v >= 0.9999f;
+                destroyWantUl = destroyMax ? destroyLimitUl : SnapAmount((long)(destroyLimitUl * (double)v), destroyLimitUl);
+                refreshUi?.Invoke(true);
+            };
+            var destroyLimitText = new StaticLabelWidget(64, 10, 6, HorizontalAlignmentOptions.Left);
+            var destroyStatusText = new StaticLabelWidget(114, 10, 6, HorizontalAlignmentOptions.Right);
+            destroyBtnLabel = Loc.T("ui_btn_destroy");
+            MachineryButton destroyBtn = null;
+            destroyBtn = new MachineryButton(destroyBtnLabel, () => OnDestroyClicked(), OP_W, 16);
+            destroyBtn.SetFillWidth(false);
+
+            void SetDestroyArmed(bool on)
+            {
+                destroyArmed = on;
+                destroyArmedAt = on ? Time.unscaledTime : -1f;
+                destroyArmedUl = on ? destroyPlanUl : 0L;
+                destroyArmedLiquid = on ? destroyPlanLiquid : null;
+                string label = Loc.T(on ? "ui_btn_destroy_confirm" : "ui_btn_destroy");
+                if (!string.Equals(label, destroyBtnLabel, StringComparison.Ordinal))
+                {
+                    destroyBtnLabel = label;
+                    destroyBtn.SetText(label);
+                }
+            }
+
+            // 第一次点只进入待确认；待确认期间再点一次才销毁
+            void OnDestroyClicked()
+            {
+                if (machine == null || busy) return;
+                float now = Time.unscaledTime;
+                float since = now - destroyArmedAt;
+                // 连点太快的第二下不算确认，也不重新计时
+                if (destroyArmed && since < DESTROY_MIN_GAP_SECONDS) return;
+                bool confirmed = destroyArmed
+                    && since <= DESTROY_CONFIRM_SECONDS
+                    && destroyPlanUl > 0L
+                    && destroyPlanUl == destroyArmedUl
+                    && string.Equals(destroyPlanLiquid, destroyArmedLiquid, StringComparison.Ordinal);
+                if (!confirmed)
+                {
+                    SetDestroyArmed(destroyPlanUl > 0L);
+                    return;
+                }
+                string liquidId = destroyArmedLiquid;
+                long want = destroyMax ? long.MaxValue : destroyWantUl;
+                SetDestroyArmed(false);
+                RunSafely(() => TryDestroyBottom(machine, batterySlot, liquidId, want));
+            }
+
+            var exportPage = new FixedPage(OP_W, OP_H)
                 .Add(exportInput, 0, 2)
                 .Add(exportMaxBtn, 120, 2)
                 .Add(exportSlider, 0, 25)
                 .Add(exportLimitText, 0, 36)
                 .Add(outStatusText, 66, 36)
-                .Add(exportBtn, 0, 50);
+                .Add(exportBtn, 0, 50)
+                .Add(destroyAmountLabel, 0, 74)
+                .Add(destroyInput, 28, 74)
+                .Add(destroyMaxBtn, 120, 74)
+                .Add(destroySlider, 0, 97)
+                .Add(destroyLimitText, 0, 108)
+                .Add(destroyStatusText, 66, 108)
+                .Add(destroyBtn, 0, 122);
 
             // ---------- 调配页 ----------
             string presetBtnLabel = "";
@@ -634,7 +752,7 @@ namespace HypertechFluidSplitter
                 if (max > 0L) EditMix(m => m.SetTotal(max), commit: true, partsChanged: false);
             }, 60, 18).SetFillWidth(false);
 
-            var mixPage = new FixedPage(OP_W, 196)
+            var mixPage = new FixedPage(OP_W, OP_H)
                 .Add(presetBtn, 0, 2)
                 .Add(renameInput, 0, 2)
                 .Add(addLiquidBtn, 120, 2)
@@ -721,8 +839,14 @@ namespace HypertechFluidSplitter
                 .Add(mixDeleteBtn, 132, 179);
 
             // ---------- 合成页 ----------
+            void SetSynthWant(double ml)
+            {
+                synthMax = false;
+                synthWantUl = MlToUl(ml);
+                refreshUi?.Invoke(true);
+            }
+
             var recipeNameText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
-            var recipeStatusText = new StaticLabelWidget(OP_W, 10, 6, HorizontalAlignmentOptions.Left);
             var selectRecipeBtn = new MachineryButton(Loc.T("ui_btn_select_recipe"), () =>
             {
                 if (machine == null) return;
@@ -730,20 +854,77 @@ namespace HypertechFluidSplitter
             }, 88, 16).SetFillWidth(false);
             var synthBtn = new MachineryButton(Loc.T("ui_btn_synthesize"), () =>
             {
-                RunSafely(() => TrySynthesize(machine, batterySlot));
+                RunSafely(() => TrySynthesize(machine, batterySlot, synthMax ? long.MaxValue : synthWantUl));
             }, 88, 16).SetFillWidth(false);
 
-            var synthPage = new FixedPage(OP_W, 46)
+            var synthAmountLabel = new StaticLabelWidget(26, 18, 6, HorizontalAlignmentOptions.Left);
+            synthAmountLabel.Set(Loc.T("ui_synth_amount"), MachineryStyle.VALUE_TEXT);
+            var synthInput = new NumberInputWidget(88, 18, 7, "mL", 12,
+                onBegin: () => { synthMaxSnap = synthMax; synthWantSnap = synthWantUl; },
+                onLive: SetSynthWant,
+                onCommit: SetSynthWant,
+                onCancel: () =>
+                {
+                    synthMax = synthMaxSnap;
+                    synthWantUl = synthWantSnap;
+                    refreshUi?.Invoke(true);
+                });
+            var synthMaxBtn = new MachineryButton(Loc.T("ui_btn_max"), () =>
+            {
+                synthMax = true;
+                refreshUi?.Invoke(true);
+            }, 60, 18).SetFillWidth(false);
+            var synthSlider = new MachinerySlider(1f, OP_W).SetFillWidth(false);
+            synthSlider.onChanged = v =>
+            {
+                synthMax = v >= 0.9999f;
+                synthWantUl = synthMax ? synthLimitUl : SnapAmount((long)(synthLimitUl * (double)v), synthLimitUl);
+                refreshUi?.Invoke(true);
+            };
+            var synthLimitText = new StaticLabelWidget(64, 10, 6, HorizontalAlignmentOptions.Left);
+            var recipeStatusText = new StaticLabelWidget(114, 10, 6, HorizontalAlignmentOptions.Right);
+
+            var synthPage = new FixedPage(OP_W, OP_H)
                 .Add(selectRecipeBtn, 0, 2)
                 .Add(synthBtn, 92, 2)
                 .Add(recipeNameText, 0, 22)
-                .Add(recipeStatusText, 0, 34);
+                .Add(synthAmountLabel, 0, 34)
+                .Add(synthInput, 28, 34)
+                .Add(synthMaxBtn, 120, 34)
+                .Add(synthSlider, 0, 57)
+                .Add(synthLimitText, 0, 68)
+                .Add(recipeStatusText, 66, 68);
+
+            // 预览：每行一种液体，左边名字，右边「合成前 -> 合成后 增减」
+            var synthRowNames = new StaticLabelWidget[SYNTH_ROWS];
+            var synthRowValues = new StaticLabelWidget[SYNTH_ROWS];
+            for (int i = 0; i < SYNTH_ROWS; i++)
+            {
+                int y = SYNTH_ROW_Y + i * SYNTH_ROW_STEP;
+                synthRowNames[i] = new StaticLabelWidget(64, 10, 6, HorizontalAlignmentOptions.Left);
+                synthRowValues[i] = new StaticLabelWidget(OP_W - 64, 10, 6, HorizontalAlignmentOptions.Right);
+                synthPage.Add(synthRowNames[i], 0, y)
+                    .Add(synthRowValues[i], 64, y);
+            }
+
+            void ClearSynthRows(int from)
+            {
+                for (int i = from; i < SYNTH_ROWS; i++)
+                {
+                    synthRowNames[i].Set("", ColInfo);
+                    synthRowValues[i].Set("", ColInfo);
+                }
+            }
 
             var opTabs = new MachineryTabs();
             opTabs.AddTab(Loc.T("ui_tab_export"), exportPage);
             opTabs.AddTab(Loc.T("ui_tab_mix"), mixPage);
             opTabs.AddTab(Loc.T("ui_tab_synth"), synthPage);
-            opTabs.onChanged = _ => FitWindow();
+            opTabs.onChanged = _ =>
+            {
+                if (destroyArmed) SetDestroyArmed(false);
+                FitWindow();
+            };
 
             var ioStack = new MachineryStack(vertical: true, gap: 3)
                 .Add(ioRow)
@@ -804,6 +985,41 @@ namespace HypertechFluidSplitter
                     ready = true;
                 }
                 exportBtn.SetDisabled(!ready);
+
+                // 销毁组：上限只看底层的量和溶剂
+                long dLimit = ComputeDestroyAmountUl(t);
+                destroyLimitUl = dLimit;
+                long dAmount = destroyMax ? dLimit : Math.Min(destroyWantUl, dLimit);
+                destroyPlanUl = dAmount;
+                destroyPlanLiquid = t.Layers.Count > 0 ? t.Layers[0].LiquidId : null;
+
+                destroyInput.Set(FormatMl(dLimit > 0L || destroyMax ? dAmount : destroyWantUl), MachineryStyle.VALUE_TEXT);
+                if (destroySlider.isDisabled != (dLimit <= 0L)) destroySlider.SetDisabled(dLimit <= 0L);
+                destroySlider.SetValue(dLimit > 0L ? (float)((double)dAmount / dLimit) : 0f);
+                destroyLimitText.Set(dLimit > 0L ? Loc.T("ui_export_limit_fmt", SplitterTank.FormatVolume(dLimit)) : "", ColInfo);
+
+                bool dReady = false;
+                if (t.Layers.Count == 0)
+                    destroyStatusText.Set("", ColInfo);
+                else if (dLimit <= 0L)
+                    destroyStatusText.Set(Loc.T("status_no_solvent"), ColError);
+                else if (dAmount <= 0L)
+                    destroyStatusText.Set("", ColInfo);
+                else if (!hasPower)
+                    destroyStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                else
+                {
+                    destroyStatusText.Set(DescribeCost(t, dAmount), ColReady);
+                    dReady = true;
+                }
+                destroyBtn.SetDisabled(!dReady);
+
+                // 要销毁的液体或量变了、按钮不能用了、或者等太久了，都取消确认
+                if (destroyArmed && (!dReady
+                    || dAmount != destroyArmedUl
+                    || !string.Equals(destroyPlanLiquid, destroyArmedLiquid, StringComparison.Ordinal)
+                    || Time.unscaledTime - destroyArmedAt > DESTROY_CONFIRM_SECONDS))
+                    SetDestroyArmed(false);
             }
 
             bool CanRenamePreset() => !mix.Modified && MixPresets.IsSaved(mix.PresetKey);
@@ -974,47 +1190,85 @@ namespace HypertechFluidSplitter
                     solventBar.SetValue(barFill);
                 }
 
-                // 5) In-tank synthesis (minimal factual state only)
+                // 5) 合成页
+                RefreshSynthPage(t, hasPower);
+            };
+
+            void RefreshSynthPage(SplitterTank t, bool hasPower)
+            {
                 SplitterRecipes.Recipe r = SplitterRecipes.FindById(t.SelectedRecipeId);
+
+                // 换了配方就回到「最大」，免得上一个配方填的产量套到新配方上
+                if (!string.Equals(synthRecipeShown, t.SelectedRecipeId, StringComparison.Ordinal))
+                {
+                    synthRecipeShown = t.SelectedRecipeId;
+                    synthMax = true;
+                }
+
+                SplitterRecipes.EvalResult ev = default;
+                if (r != null) ev = SplitterRecipes.Evaluate(t, r, synthMax ? long.MaxValue : synthWantUl);
+
+                long limit = ev.MaxOutput1Ul;
+                synthLimitUl = limit;
+                long amount = synthMax ? limit : Math.Min(synthWantUl, limit);
+
+                recipeNameText.Set(r == null ? "" : Loc.T(r.NameKey), MachineryStyle.VALUE_TEXT);
+                synthInput.Set(r == null ? "" : FormatMl(limit > 0L || synthMax ? amount : synthWantUl), MachineryStyle.VALUE_TEXT);
+                // 原版滑块的 SetDisabled 会中断正在进行的拖动，只在状态真的变化时调用
+                if (synthSlider.isDisabled != (limit <= 0L)) synthSlider.SetDisabled(limit <= 0L);
+                synthSlider.SetValue(limit > 0L ? (float)((double)amount / limit) : 0f);
+                synthLimitText.Set(limit > 0L ? Loc.T("ui_export_limit_fmt", SplitterTank.FormatVolume(limit)) : "",
+                    ev.MaxLimitedBySolvent ? ColWarn : ColInfo);
+                synthMaxBtn.SetDisabled(r == null);
+
+                bool hasPlan = ev.Input1Ul > 0L; // 已经算出用量（包括算完才发现缺溶剂、罐满的情况）
                 if (r == null)
                 {
-                    recipeNameText.Set("", ColInfo);
                     recipeStatusText.Set("", ColInfo);
-                    synthBtn.SetDisabled(true);
+                }
+                else if (!ev.CanRun)
+                {
+                    string msg = string.IsNullOrEmpty(ev.FailArg)
+                        ? Loc.T(ev.FailKey ?? "status_no_recipe")
+                        : Loc.T(ev.FailKey, ev.FailArg);
+                    recipeStatusText.Set(msg, ev.FailKey == "status_synth_no_amount" ? ColInfo : ColError);
+                }
+                else if (!hasPower)
+                {
+                    recipeStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                }
+                else if (ev.LowCatalystRatio)
+                {
+                    recipeStatusText.Set(Loc.T("status_low_catalyst",
+                        Math.Round(ev.EffectiveYield * 100.0, 1).ToString("0.#")), ColWarn);
                 }
                 else
                 {
-                    recipeNameText.Set(Loc.T(r.NameKey), MachineryStyle.VALUE_TEXT);
-
-                    SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(t, r);
-                    if (!ev.CanRun)
-                    {
-                        string msg = string.IsNullOrEmpty(ev.FailArg)
-                            ? Loc.T(ev.FailKey ?? "status_no_recipe")
-                            : Loc.T(ev.FailKey, ev.FailArg);
-                        recipeStatusText.Set(msg, ColError);
-                        synthBtn.SetDisabled(true);
-                    }
-                    else if (!hasPower)
-                    {
-                        recipeStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
-                        synthBtn.SetDisabled(true);
-                    }
-                    else if (ev.LowCatalystRatio)
-                    {
-                        recipeStatusText.Set(Loc.T("status_low_catalyst",
-                            Math.Round(ev.EffectiveYield * 100.0, 1).ToString("0.#")), ColWarn);
-                        synthBtn.SetDisabled(false);
-                    }
-                    else
-                    {
-                        recipeStatusText.Set(Loc.T("ui_synth_out_short",
-                            Loc.LiquidName(r.PrimaryOutputId),
-                            SplitterTank.FormatVolume(ev.Output1Ul)), ev.LimitedBySolvent ? ColWarn : ColReady);
-                        synthBtn.SetDisabled(false);
-                    }
+                    recipeStatusText.Set(DescribeCost(t, ev.RawTotalUl), ColReady);
                 }
-            };
+                synthBtn.SetDisabled(r == null || !ev.CanRun || !hasPower);
+
+                // 预览：原料（减少）、催化剂（不消耗）、产物（增加）
+                if (r == null || !hasPlan)
+                {
+                    ClearSynthRows(0);
+                    return;
+                }
+                int row = 0;
+                void AddRow(string liquidId, long before, long delta, bool keep)
+                {
+                    if (row >= SYNTH_ROWS || string.IsNullOrEmpty(liquidId)) return;
+                    synthRowNames[row].Set(Loc.LiquidName(liquidId), MachineryStyle.VALUE_TEXT);
+                    synthRowValues[row].Set(DescribeSynthRow(before, delta, keep), ColInfo);
+                    row++;
+                }
+                AddRow(r.PrimaryInputId, t.GetAmountUl(r.PrimaryInputId), -ev.Input1Ul, false);
+                AddRow(r.SecondaryInputId, t.GetAmountUl(r.SecondaryInputId), -ev.Input2Ul, false);
+                AddRow(r.CatalystId, ev.CatalystUl, 0L, true);
+                AddRow(r.PrimaryOutputId, t.GetAmountUl(r.PrimaryOutputId), ev.Output1Ul, false);
+                AddRow(r.ByproductOutputId, t.GetAmountUl(r.ByproductOutputId), ev.Output2Ul, false);
+                ClearSynthRows(row);
+            }
 
             panels = new[]
             {
@@ -1028,6 +1282,7 @@ namespace HypertechFluidSplitter
             window.openCallback = (Action)Delegate.Combine(window.openCallback, (Action)(() =>
             {
                 opened = true;
+                if (destroyArmed) SetDestroyArmed(false);
                 FitWindow();
                 refreshUi(true);
             }));
@@ -1079,7 +1334,11 @@ namespace HypertechFluidSplitter
             machine.onOneSecondItemFunc = (_, _, _) =>
             {
                 if (window?.handler != null && window.handler.gameObject.activeInHierarchy)
+                {
+                    // 待确认超时，按钮换回「销毁底层」
+                    if (destroyArmed && Time.unscaledTime - destroyArmedAt > DESTROY_CONFIRM_SECONDS) SetDestroyArmed(false);
                     refreshUi(false);
+                }
             };
 
             LiveRefreshes.Remove(machine);
@@ -1096,6 +1355,41 @@ namespace HypertechFluidSplitter
             while (amt > 0L && tank.SolventCostFor(amt) > tank.SolventUnits)
                 amt--;
             return amt;
+        }
+
+        // 销毁上限：底层的量，再受溶剂限制；不需要容器
+        private static long ComputeDestroyAmountUl(SplitterTank tank)
+        {
+            if (tank == null || tank.Layers.Count == 0 || !tank.HasSolventBudget) return 0L;
+            long amt = Math.Min(tank.Layers[0].AmountUl, tank.MaxRawUlBySolvent());
+            while (amt > 0L && tank.SolventCostFor(amt) > tank.SolventUnits)
+                amt--;
+            return amt;
+        }
+
+        // 销毁底层：和导出一样耗电、按量耗溶剂，液体直接消失。底层换了液体就不动手。
+        private static bool TryDestroyBottom(
+            GameItem machine, GameSlotInventory batterySlot, string expectLiquidId, long requestedUl)
+        {
+            if (machine == null || batterySlot?.childItem == null) return false;
+
+            SplitterTank tank = SplitterTank.LoadFrom(machine);
+            if (tank.Layers.Count == 0 || !tank.HasSolventBudget) return false;
+            if (!string.Equals(tank.Layers[0].LiquidId, expectLiquidId, StringComparison.Ordinal)) return false;
+
+            long destroyUl = Math.Min(requestedUl, ComputeDestroyAmountUl(tank));
+            if (destroyUl <= 0L) return false;
+
+            long solventCost = tank.SolventCostFor(destroyUl);
+            if (solventCost > tank.SolventUnits) return false;
+
+            if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+            if (!PowerHelper.DrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+
+            tank.DeductSolvent(solventCost);
+            tank.DrainBottom(destroyUl);
+            tank.SaveTo(machine);
+            return true;
         }
 
         private static bool IsLiquidContainer(GameItem item) =>
@@ -1120,6 +1414,21 @@ namespace HypertechFluidSplitter
             long snapped = (rawUl + step / 2L) / step * step;
             return Math.Max(0L, Math.Min(limitUl, snapped));
         }
+
+        // 合成预览一行：「合成前 -> 合成后 增减」，增减按正负上色；催化剂写「不消耗」
+        private static string DescribeSynthRow(long beforeUl, long deltaUl, bool keep)
+        {
+            string before = CompactVolume(beforeUl);
+            if (keep) return before + " " + Loc.T("ui_synth_keep");
+            string after = CompactVolume(beforeUl + deltaUl);
+            string sign = deltaUl < 0L ? "-" : "+";
+            Color col = deltaUl < 0L ? ColError : ColReady;
+            return before + " -> " + after + " <color=#" + ColorUtility.ToHtmlStringRGB(col) + ">"
+                + sign + CompactVolume(Math.Abs(deltaUl)) + "</color>";
+        }
+
+        // 预览行窄，把「120 mL」压成「120mL」
+        private static string CompactVolume(long ul) => SplitterTank.FormatVolume(ul).Replace(" ", "");
 
         private static string DescribeCost(SplitterTank tank, long rawUl) =>
             tank.Lossless
@@ -1292,20 +1601,21 @@ namespace HypertechFluidSplitter
                 name, WaterFeatureHelper.FormatPurityPercentage(purity));
         }
 
-        private static bool TrySynthesize(GameItem machine, GameSlotInventory batterySlot)
+        // wantOutUl：想要的主产物量，long.MaxValue 表示按上限做
+        private static bool TrySynthesize(GameItem machine, GameSlotInventory batterySlot, long wantOutUl)
         {
             if (machine == null || batterySlot?.childItem == null) return false;
             SplitterTank tank = SplitterTank.LoadFrom(machine);
             SplitterRecipes.Recipe r = SplitterRecipes.FindById(tank.SelectedRecipeId);
             if (r == null) return false;
 
-            SplitterRecipes.EvalResult preview = SplitterRecipes.Evaluate(tank, r);
+            SplitterRecipes.EvalResult preview = SplitterRecipes.Evaluate(tank, r, wantOutUl);
             if (!preview.CanRun) return false;
 
             if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
             if (!PowerHelper.DrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
 
-            if (!SplitterRecipes.Execute(tank, r, out _)) return false;
+            if (!SplitterRecipes.Execute(tank, r, wantOutUl, out _)) return false;
             tank.SaveTo(machine);
 
             AudioManager.Instance?.Play2("blender");

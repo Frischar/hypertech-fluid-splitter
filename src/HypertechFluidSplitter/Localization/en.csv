@@ -33,6 +33,9 @@ ui_tab_export,Export
 ui_tab_mix,Mix
 ui_tab_synth,Synthesis
 ui_btn_export,Export Bottom
+ui_btn_destroy,Purge Bottom
+ui_btn_destroy_confirm,Confirm Purge
+ui_destroy_amount,Purge
 ui_btn_max,Max
 ui_export_limit_fmt,Max {0}
 ui_cost_fmt,{0} kJ + {1} solvent
@@ -60,7 +63,8 @@ ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,Solvent: {0}
 ui_solvent_lossless,Lossless: no solvent used
 ui_out_container_full,Full
-ui_synth_out_short,-> {0} {1}
+ui_synth_amount,Make
+ui_synth_keep,kept
 ui_popup_title,Select Recipe
 ui_popup_selected_prefix,"[Active] "
 ui_popup_ready_fmt,{0} {1}
@@ -76,6 +80,7 @@ status_no_container,No container in Out
 status_container_room_fmt,Container room: {0}
 status_mix_empty,No liquid added
 status_mix_no_total,Total is 0
+status_synth_no_amount,Amount is 0
 status_mix_under_fmt,Sum {0}%: {1}% left
 status_mix_over_fmt,Sum {0}%: {1}% over
 status_mix_short_fmt,Missing: {0} {1}
