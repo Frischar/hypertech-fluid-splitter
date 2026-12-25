@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Manifest>
   <ID>hypertech_fluid_splitter</ID>
-  <Name>Hypertech Fluid Splitter</Name>
+  <Name>可能是焦黑储罐 | Probably a Seared Tank</Name>
   <Author>Frischar</Author>
-  <ModVersion>1.1.4</ModVersion>
+  <ModVersion>1.1.5</ModVersion>
   <Description>Hypertech stratified multi-fluid tank and universal solvent for lossless separation and in-tank chemical synthesis.</Description>
   <GameVersions>
     <Version>1.0.1</Version>

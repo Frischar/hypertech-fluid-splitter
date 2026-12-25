@@ -27,7 +27,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="Textures\**;Localization\**;manifest.xml" />
+    <None Remove="Textures\**;Localization\**;manifest.xml;preview.png" />
   </ItemGroup>
 
   <!-- Stage clean deliverable bundle into bin\stage_out without touching live Mods folder during build -->
@@ -39,6 +39,7 @@
     <MakeDir Directories="$(StageOut);$(StageOut)\Textures\Items;$(StageOut)\Localization" />
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(StageOut)" />
     <Copy SourceFiles="manifest.xml" DestinationFolder="$(StageOut)" />
+    <Copy SourceFiles="preview.png" DestinationFolder="$(StageOut)" />
     <Copy SourceFiles="@(ModTextures)" DestinationFolder="$(StageOut)\Textures\Items" />
     <Copy SourceFiles="@(ModLoc)" DestinationFolder="$(StageOut)\Localization" />
   </Target>
