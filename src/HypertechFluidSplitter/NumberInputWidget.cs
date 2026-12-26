@@ -142,6 +142,8 @@ namespace HypertechFluidSplitter
             viewport.image.raycastTarget = false;
             if (viewport.mask != null) viewport.mask.enabled = true;
             else viewport.gameObject.AddComponent<RectMask2D>();
+            // 光标铺满打字区，会把点击截走；让这一层不接鼠标，点在字上也能进输入框
+            viewport.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
 
             textNode = TreeNodeRender.InstantiateText().SetParent(viewport);
             MachineryStyle.InitText(textNode, fontSize, MachineryStyle.VALUE_TEXT, HorizontalAlignmentOptions.Left, uppercase: false);
@@ -176,6 +178,19 @@ namespace HypertechFluidSplitter
             input.onValueChanged.AddListener(Live);
             input.onEndEdit.AddListener(End);
             cavity.gameObject.SetActive(true);
+        }
+
+        // 没填内容时显示的灰字
+        public InputWidget SetPlaceholder(string text)
+        {
+            TreeNodeRender node = TreeNodeRender.InstantiateText().SetParent(viewport);
+            MachineryStyle.InitText(node, (int)input.pointSize, MachineryStyle.Hex("79746e"), HorizontalAlignmentOptions.Left, uppercase: false);
+            node.text.text = text ?? "";
+            node.text.raycastTarget = false;
+            MachineryStyle.Place(node, 0, 0, fixedWidth - INSET * 2 - PAD * 2 - suffixWidth, fixedHeight - INSET * 2);
+            input.placeholder = node.text;
+            node.text.enabled = string.IsNullOrEmpty(input.text);
+            return this;
         }
 
         public void Focus()

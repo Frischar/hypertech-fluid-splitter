@@ -20,6 +20,7 @@ recipe_fanta_name,Fanta Synthesis
 recipe_fanta_desc,1 N-Methylol Base + 0.75 Reducing Agent\n-> 0.1 Fanta
 
 tank_empty,Empty just like my likes
+tank_no_match,Nothing found
 tank_tip_title_bottom,[Bottom] {0}
 tank_tip_title_layer,Layer #{0}: {1}
 tank_tip_vol,{0} ({1}%)
@@ -57,8 +58,7 @@ ui_mix_purity_after_fmt,After pour: {0} {1}
 ui_btn_select_recipe,Select Recipe
 ui_btn_synthesize,Synthesize
 ui_tank_cap_fmt,{0} / {1} (Layers: {2})
-ui_btn_find,Find Liquid
-ui_popup_find,Move to Bottom
+ui_tank_search,Search
 ui_tank_range_fmt,{0}-{1} / {2}
 ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}

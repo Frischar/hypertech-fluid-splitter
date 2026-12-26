@@ -363,6 +363,7 @@ namespace HypertechFluidSplitter
         private readonly Action<int, string, long, long> onLayerHovered;
         private readonly Action<int> onScrollSteps;
 
+        private readonly List<int> view = new List<int>(); // 要显示的层号，从底层往上
         private int scrollOffset;
         private int lastTotalLayers;
         private int activeHoveredLayer = -1;
@@ -376,6 +377,7 @@ namespace HypertechFluidSplitter
         public TreeNodeRender inner { get; private set; }
         public bool fillWidth => false;
         public int ScrollOffset => scrollOffset;
+        public int ViewCount => lastTotalLayers;
 
         public TankVisualWidget(
             Action<int> onLayerClicked,
@@ -483,12 +485,20 @@ namespace HypertechFluidSplitter
             if (scrollOffset < 0) scrollOffset = 0;
         }
 
-        public void Refresh(SplitterTank tank, string rawLayersKey)
+        // filter 不为空时只显示名字里含有它的液体
+        public void Refresh(SplitterTank tank, string rawLayersKey, string filter)
         {
-            int totalLayers = tank?.Layers.Count ?? 0;
+            view.Clear();
+            for (int i = 0; tank != null && i < tank.Layers.Count; i++)
+            {
+                if (string.IsNullOrEmpty(filter)
+                    || Loc.LiquidName(tank.Layers[i].LiquidId).IndexOf(filter, StringComparison.CurrentCultureIgnoreCase) >= 0)
+                    view.Add(i);
+            }
+            int totalLayers = view.Count;
             lastTotalLayers = totalLayers;
             ClampScroll(totalLayers);
-            string key = (rawLayersKey ?? "") + "|" + (tank?.UpgradeCount ?? 0) + "|" + scrollOffset;
+            string key = (rawLayersKey ?? "") + "|" + (tank?.UpgradeCount ?? 0) + "|" + scrollOffset + "|" + filter;
             if (string.Equals(key, lastRenderKey, StringComparison.Ordinal))
                 return;
             lastRenderKey = key;
@@ -500,7 +510,7 @@ namespace HypertechFluidSplitter
             if (totalLayers == 0)
             {
                 scrollOffset = 0;
-                emptyText.text.text = Loc.T("tank_empty");
+                emptyText.text.text = Loc.T(tank != null && tank.Layers.Count > 0 ? "tank_no_match" : "tank_empty");
                 emptyText.text.enabled = true;
                 for (int i = 0; i < strips.Count; i++) strips[i].ClearAndHide();
                 return;
@@ -529,7 +539,7 @@ namespace HypertechFluidSplitter
             // while dominant fluids expand prominently with centered name.
             long visSum = 0L;
             for (int k = 0; k < visibleCount; k++)
-                visSum += Math.Max(1L, tank.Layers[scrollOffset + k].AmountUl);
+                visSum += Math.Max(1L, tank.Layers[view[scrollOffset + k]].AmountUl);
 
             int[] heights = new int[visibleCount];
             int extraPool = Math.Max(0, targetTotalH - visibleCount * MIN_BLOCK_H);
@@ -539,7 +549,7 @@ namespace HypertechFluidSplitter
 
             for (int k = 0; k < visibleCount; k++)
             {
-                long amt = Math.Max(1L, tank.Layers[scrollOffset + k].AmountUl);
+                long amt = Math.Max(1L, tank.Layers[view[scrollOffset + k]].AmountUl);
                 int add = visSum > 0L ? (int)((long)extraPool * amt / visSum) : 0;
                 heights[k] = MIN_BLOCK_H + add;
                 assignedExtra += add;
@@ -559,7 +569,7 @@ namespace HypertechFluidSplitter
 
             for (int k = 0; k < visibleCount; k++)
             {
-                int layerIdx = scrollOffset + k;
+                int layerIdx = view[scrollOffset + k];
                 FluidLayer layer = tank.Layers[layerIdx];
                 int h = heights[k];
                 int topY = Math.Max(0, cursorBottom - h);

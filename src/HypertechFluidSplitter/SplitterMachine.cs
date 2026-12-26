@@ -338,6 +338,8 @@ namespace HypertechFluidSplitter
             var inspectText = new StaticLabelWidget(TANK_W, 10, 6, HorizontalAlignmentOptions.Center);
             var pageText = new StaticLabelWidget(80, 14, 6, HorizontalAlignmentOptions.Center);
             TankVisualWidget tankWidget = null;
+            string tankFilter = "";
+            string tankFilterSnap = "";
 
             // --- 倒入、导出两个槽位常驻，导出页与调配页共用同一个导出槽 ---
             const int IO_COL_W = 86;
@@ -496,11 +498,10 @@ namespace HypertechFluidSplitter
                     RunSafely(() =>
                     {
                         SplitterTank t = SplitterTank.LoadFrom(machine);
-                        if (t.MoveToBottom(layerIdx))
-                        {
-                            t.SaveTo(machine);
-                            tankWidget.ResetToBottom();
-                        }
+                        if (t.MoveToBottom(layerIdx)) t.SaveTo(machine);
+                        // 选好了就清掉搜索，让它在整罐里沉底
+                        tankFilter = "";
+                        tankWidget.ResetToBottom();
                     });
                 },
                 onLayerHovered: (layerIdx, liquidId, amountUl, totalUl) =>
@@ -522,16 +523,14 @@ namespace HypertechFluidSplitter
             var pagePrevBtn = new MachineryButton("<", () =>
             {
                 if (machine == null) return;
-                SplitterTank t = SplitterTank.LoadFrom(machine);
-                if (tankWidget.ScrollBy(-TankVisualWidget.PAGE_SIZE, t.Layers.Count))
+                if (tankWidget.ScrollBy(-TankVisualWidget.PAGE_SIZE, tankWidget.ViewCount))
                     refreshUi?.Invoke(true);
             }, 20, 14).SetFillWidth(false);
 
             var pageNextBtn = new MachineryButton(">", () =>
             {
                 if (machine == null) return;
-                SplitterTank t = SplitterTank.LoadFrom(machine);
-                if (tankWidget.ScrollBy(TankVisualWidget.PAGE_SIZE, t.Layers.Count))
+                if (tankWidget.ScrollBy(TankVisualWidget.PAGE_SIZE, tankWidget.ViewCount))
                     refreshUi?.Invoke(true);
             }, 20, 14).SetFillWidth(false);
 
@@ -541,25 +540,27 @@ namespace HypertechFluidSplitter
                 .Add(pageNextBtn)
                 .SetAlign(MachineryStack.Align.Center);
 
-            // 列出罐里所有液体，选中的沉到底层
-            var findBtn = new MachineryButton(Loc.T("ui_btn_find"), () =>
+            // 按名字搜液体：边打边筛，下面只剩名字对得上的
+            void SetTankFilter(string text)
             {
-                if (machine == null) return;
-                OpenPopup(machine, Loc.T("ui_popup_find"), BuildFindEntries(machine), id =>
-                    RunSafely(() =>
-                    {
-                        SplitterTank t = SplitterTank.LoadFrom(machine);
-                        if (t.MoveToBottom(t.IndexOf(id))) t.SaveTo(machine);
-                        tankWidget.ResetToBottom();
-                    }));
-            }, TANK_W, 14).SetFillWidth(false);
+                tankFilter = (text ?? "").Trim();
+                tankWidget.ResetToBottom();
+                refreshUi?.Invoke(true);
+            }
+
+            var searchInput = new InputWidget(TANK_W, 16, 7, "", 0, 20, null,
+                onBegin: () => tankFilterSnap = tankFilter,
+                onLive: SetTankFilter,
+                onCommit: SetTankFilter,
+                onCancel: () => SetTankFilter(tankFilterSnap))
+                .SetPlaceholder(Loc.T("ui_tank_search"));
 
             var tankCol = new MachineryStack(vertical: true, gap: 3)
+                .Add(searchInput)
                 .Add(capText)
                 .Add(tankWidget)
                 .Add(inspectText)
                 .Add(pageRow)
-                .Add(findBtn)
                 .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start);
 
@@ -1154,10 +1155,11 @@ namespace HypertechFluidSplitter
                     SplitterTank.FormatCapacityLiters(t.CapacityUl),
                     t.Layers.Count), ColInfo);
 
-                tankWidget.Refresh(t, rawLayers);
+                tankWidget.Refresh(t, rawLayers, tankFilter);
+                searchInput.Set(tankFilter, MachineryStyle.VALUE_TEXT);
 
-                int totalLayers = t.Layers.Count;
-                if (totalLayers == 0)
+                int totalLayers = tankWidget.ViewCount;
+                if (t.Layers.Count == 0)
                 {
                     defaultInspectText = "";
                     defaultInspectColor = ColInfo;
@@ -1173,13 +1175,12 @@ namespace HypertechFluidSplitter
                         SplitterTank.FormatVolume(bottom.AmountUl));
                     defaultInspectColor = ColBottom;
 
-                    int startNum = tankWidget.ScrollOffset + 1;
+                    int startNum = totalLayers == 0 ? 0 : tankWidget.ScrollOffset + 1;
                     int endNum = Math.Min(totalLayers, tankWidget.ScrollOffset + TankVisualWidget.PAGE_SIZE);
                     pageText.Set(Loc.T("ui_tank_range_fmt", startNum, endNum, totalLayers), ColInfo);
                     pagePrevBtn.SetDisabled(tankWidget.ScrollOffset <= 0);
                     pageNextBtn.SetDisabled(tankWidget.ScrollOffset + TankVisualWidget.PAGE_SIZE >= totalLayers);
                 }
-                findBtn.SetDisabled(totalLayers <= 1);
                 inspectText.Set(defaultInspectText, defaultInspectColor);
 
                 // 2) Auto-In slot: silent unless tank full
@@ -1297,6 +1298,8 @@ namespace HypertechFluidSplitter
             window.openCallback = (Action)Delegate.Combine(window.openCallback, (Action)(() =>
             {
                 opened = true;
+                if (tankFilter != "") tankWidget.ResetToBottom();
+                tankFilter = "";
                 if (destroyArmed) SetDestroyArmed(false);
                 FitWindow();
                 refreshUi(true);
@@ -1745,24 +1748,6 @@ namespace HypertechFluidSplitter
                     Detail = SplitterTank.FormatVolume(layer.AmountUl)
                 });
             }
-            return entries;
-        }
-
-        // 按名字排序，底层那种标成当前
-        private static List<PopupEntry> BuildFindEntries(GameItem machine)
-        {
-            var entries = new List<PopupEntry>();
-            foreach (FluidLayer layer in SplitterTank.LoadFrom(machine).Layers)
-            {
-                entries.Add(new PopupEntry
-                {
-                    Id = layer.LiquidId,
-                    Title = Loc.LiquidName(layer.LiquidId),
-                    Detail = SplitterTank.FormatVolume(layer.AmountUl),
-                    Selected = entries.Count == 0
-                });
-            }
-            entries.Sort((a, b) => string.Compare(a.Title, b.Title, StringComparison.CurrentCulture));
             return entries;
         }
 

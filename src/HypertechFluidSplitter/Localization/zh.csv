@@ -20,6 +20,7 @@ recipe_fanta_name,芬太合成
 recipe_fanta_desc,1 N-羟甲基碱 + 0.75 还原剂\n-> 0.1 芬太
 
 tank_empty,空空如也 和模组的赞一样
+tank_no_match,没有找到
 tank_tip_title_bottom,[底层] {0}
 tank_tip_title_layer,第 {0} 层：{1}
 tank_tip_vol,{0}（{1}%）
@@ -57,8 +58,7 @@ ui_mix_purity_after_fmt,倒入后：{0} {1}
 ui_btn_select_recipe,选择配方
 ui_btn_synthesize,执行合成
 ui_tank_cap_fmt,{0} / {1} ({2}层)
-ui_btn_find,找液体
-ui_popup_find,选一种沉到底层
+ui_tank_search,搜索
 ui_tank_range_fmt,{0}-{1} / {2}
 ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
