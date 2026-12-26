@@ -19,7 +19,7 @@ recipe_nomore_desc,1 Dream Cap Ext. + 1 Reducing + Lipobond\n-> 0.6 Nomore + 0.4
 recipe_fanta_name,Fanta Synthesis
 recipe_fanta_desc,1 N-Methylol Base + 0.75 Reducing Agent\n-> 0.1 Fanta
 
-tank_empty,Empty
+tank_empty,Empty just like my likes
 tank_tip_title_bottom,[Bottom] {0}
 tank_tip_title_layer,Layer #{0}: {1}
 tank_tip_vol,{0} ({1}%)

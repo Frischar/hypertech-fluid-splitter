@@ -19,7 +19,7 @@ recipe_nomore_desc,1 梦帽菇萃取液 + 1 还原剂 + 脂合剂\n-> 0.6 奥克
 recipe_fanta_name,芬太合成
 recipe_fanta_desc,1 N-羟甲基碱 + 0.75 还原剂\n-> 0.1 芬太
 
-tank_empty,空
+tank_empty,空空如也 和模组的赞一样
 tank_tip_title_bottom,[底层] {0}
 tank_tip_title_layer,第 {0} 层：{1}
 tank_tip_vol,{0}（{1}%）
