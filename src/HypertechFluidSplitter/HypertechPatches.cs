@@ -18,6 +18,23 @@ namespace HypertechFluidSplitter
         private static readonly ConditionalWeakTable<GameItem, Marker> PatchedContainers =
             new ConditionalWeakTable<GameItem, Marker>();
 
+        // 原来的判断里有一个允许就算允许，再加上我们自己的判断。
+        // 不用 Delegate.Combine：别的模组包一层再调用时，只会拿到最后一个判断的结果。
+        private static Func<GameItem, GameItem, bool> AlsoAllow(
+            Func<GameItem, GameItem, bool> prev, Func<GameItem, GameItem, bool> extra)
+        {
+            if (prev == null) return extra;
+            Delegate[] checks = prev.GetInvocationList();
+            return (source, target) =>
+            {
+                foreach (Delegate check in checks)
+                {
+                    if (((Func<GameItem, GameItem, bool>)check)(source, target)) return true;
+                }
+                return extra(source, target);
+            };
+        }
+
         // NOTE: MaterialDirectory.HypertechElectronic() runs BEFORE ItemDirectory assigns item.identifier,
         // so skipIdCheck MUST be true when called from the factory Postfix.
         public static void AttachHypertechElectronic(GameItem item, bool skipIdCheck = false)
@@ -27,13 +44,8 @@ namespace HypertechFluidSplitter
             if (PatchedElectronics.TryGetValue(item, out _)) return;
             PatchedElectronics.Add(item, new Marker());
 
-            item.mayThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
-                item.mayThisTargetItemFunc,
-                (Func<GameItem, GameItem, bool>)SplitterMachine.CanUpgradeWithHypertechElectronic);
-
-            item.canThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
-                item.canThisTargetItemFunc,
-                (Func<GameItem, GameItem, bool>)SplitterMachine.CanUpgradeWithHypertechElectronic);
+            item.mayThisTargetItemFunc = AlsoAllow(item.mayThisTargetItemFunc, SplitterMachine.CanUpgradeWithHypertechElectronic);
+            item.canThisTargetItemFunc = AlsoAllow(item.canThisTargetItemFunc, SplitterMachine.CanUpgradeWithHypertechElectronic);
 
             item.onThisTargetItemFunc = (Action<GameItem, GameItem>)Delegate.Combine(
                 item.onThisTargetItemFunc,
@@ -50,13 +62,8 @@ namespace HypertechFluidSplitter
             if (PatchedContainers.TryGetValue(item, out _)) return;
             PatchedContainers.Add(item, new Marker());
 
-            item.mayThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
-                item.mayThisTargetItemFunc,
-                (Func<GameItem, GameItem, bool>)SplitterMachine.CanPourContainerIntoSplitter);
-
-            item.canThisTargetItemFunc = (Func<GameItem, GameItem, bool>)Delegate.Combine(
-                item.canThisTargetItemFunc,
-                (Func<GameItem, GameItem, bool>)SplitterMachine.CanPourContainerIntoSplitter);
+            item.mayThisTargetItemFunc = AlsoAllow(item.mayThisTargetItemFunc, SplitterMachine.CanPourContainerIntoSplitter);
+            item.canThisTargetItemFunc = AlsoAllow(item.canThisTargetItemFunc, SplitterMachine.CanPourContainerIntoSplitter);
 
             item.onThisTargetItemFunc = (Action<GameItem, GameItem>)Delegate.Combine(
                 item.onThisTargetItemFunc,
