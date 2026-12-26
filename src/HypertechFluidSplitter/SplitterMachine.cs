@@ -541,11 +541,25 @@ namespace HypertechFluidSplitter
                 .Add(pageNextBtn)
                 .SetAlign(MachineryStack.Align.Center);
 
+            // 列出罐里所有液体，选中的沉到底层
+            var findBtn = new MachineryButton(Loc.T("ui_btn_find"), () =>
+            {
+                if (machine == null) return;
+                OpenPopup(machine, Loc.T("ui_popup_find"), BuildFindEntries(machine), id =>
+                    RunSafely(() =>
+                    {
+                        SplitterTank t = SplitterTank.LoadFrom(machine);
+                        if (t.MoveToBottom(t.IndexOf(id))) t.SaveTo(machine);
+                        tankWidget.ResetToBottom();
+                    }));
+            }, TANK_W, 14).SetFillWidth(false);
+
             var tankCol = new MachineryStack(vertical: true, gap: 3)
                 .Add(capText)
                 .Add(tankWidget)
                 .Add(inspectText)
                 .Add(pageRow)
+                .Add(findBtn)
                 .SetAlign(MachineryStack.Align.Center)
                 .SetMainAlign(MachineryStack.Align.Start);
 
@@ -1165,6 +1179,7 @@ namespace HypertechFluidSplitter
                     pagePrevBtn.SetDisabled(tankWidget.ScrollOffset <= 0);
                     pageNextBtn.SetDisabled(tankWidget.ScrollOffset + TankVisualWidget.PAGE_SIZE >= totalLayers);
                 }
+                findBtn.SetDisabled(totalLayers <= 1);
                 inspectText.Set(defaultInspectText, defaultInspectColor);
 
                 // 2) Auto-In slot: silent unless tank full
@@ -1730,6 +1745,24 @@ namespace HypertechFluidSplitter
                     Detail = SplitterTank.FormatVolume(layer.AmountUl)
                 });
             }
+            return entries;
+        }
+
+        // 按名字排序，底层那种标成当前
+        private static List<PopupEntry> BuildFindEntries(GameItem machine)
+        {
+            var entries = new List<PopupEntry>();
+            foreach (FluidLayer layer in SplitterTank.LoadFrom(machine).Layers)
+            {
+                entries.Add(new PopupEntry
+                {
+                    Id = layer.LiquidId,
+                    Title = Loc.LiquidName(layer.LiquidId),
+                    Detail = SplitterTank.FormatVolume(layer.AmountUl),
+                    Selected = entries.Count == 0
+                });
+            }
+            entries.Sort((a, b) => string.Compare(a.Title, b.Title, StringComparison.CurrentCulture));
             return entries;
         }
 

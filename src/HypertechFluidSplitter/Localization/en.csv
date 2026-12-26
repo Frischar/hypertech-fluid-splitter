@@ -57,6 +57,8 @@ ui_mix_purity_after_fmt,After pour: {0} {1}
 ui_btn_select_recipe,Select Recipe
 ui_btn_synthesize,Synthesize
 ui_tank_cap_fmt,{0} / {1} (Layers: {2})
+ui_btn_find,Find Liquid
+ui_popup_find,Move to Bottom
 ui_tank_range_fmt,{0}-{1} / {2}
 ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
