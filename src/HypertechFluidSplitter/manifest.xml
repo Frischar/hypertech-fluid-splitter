@@ -3,7 +3,7 @@
   <ID>hypertech_fluid_splitter</ID>
   <Name>可能是焦黑储罐 | Probably a Seared Tank</Name>
   <Author>Frischar</Author>
-  <ModVersion>1.1.6</ModVersion>
+  <ModVersion>1.1.7</ModVersion>
   <Description>Hypertech stratified multi-fluid tank and universal solvent for lossless separation and in-tank chemical synthesis.</Description>
   <GameVersions>
     <Version>1.0.1</Version>
