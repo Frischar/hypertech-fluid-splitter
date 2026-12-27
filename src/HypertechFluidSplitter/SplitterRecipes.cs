@@ -14,7 +14,13 @@ namespace HypertechFluidSplitter
             Extraction,   // 菌糊 / 豆糊 + 不消耗的酒精或水 -> 萃取液 + 植物质
             Nomore,       // 1 dream_cap_extract + 1 reducing_agent + non-consumed lipobond_agent -> 0.6 nomore + 0.4 debris
             Fanta,        // 1 methylol + 0.75 reducing_agent -> 0.1 fanta
+            Charcoal,     // 2 植物质 -> 1 木炭，另一半烧掉了
+            Saltpeter,    // 40 有机废物 + 1 矿物质 + 不消耗的催化菌种 -> 10 硝石 + 30 不溶性碎屑
+            Parts,        // 按整份配比反应，份数写在配方里
         }
+
+        // [AZ]原版化学拓展的模组编号
+        private const string AZ_CHEMISTRY = "amkce.vanilla_chemistry_expansion";
 
         public sealed class Recipe
         {
@@ -24,11 +30,17 @@ namespace HypertechFluidSplitter
             public RecipeKind Kind;
             public string PrimaryInputId;
             public string SecondaryInputId;
+            public string ThirdInputId;
             public string CatalystId;
             public double CatalystFullRatio; // 满产率所需的催化剂倍数；0 = 罐里有就行
             public double MaxYield;
             public string PrimaryOutputId;
             public string ByproductOutputId;
+            public string ModId;   // 联动配方：只在启用了这个模组时出现；空 = 一直有
+            public string GroupKey; // 同一条路线的几步写同一个组名，选配方时收成一行；空 = 单独一行
+            public long Parts1, Parts2, Parts3, OutParts, ByParts; // 每份用多少原料、出多少产物，只给 Parts 用
+
+            public long PartsIn => Parts1 + Parts2 + Parts3;
         }
 
         public struct EvalResult
@@ -41,6 +53,7 @@ namespace HypertechFluidSplitter
             public double EffectiveYield;
             public long Input1Ul;
             public long Input2Ul;
+            public long Input3Ul;
             public long RawTotalUl;
             public long Output1Ul;
             public long Output2Ul;
@@ -134,6 +147,195 @@ namespace HypertechFluidSplitter
                 PrimaryOutputId = Liquid.LIQUID_FANTA,
                 ByproductOutputId = null,
             },
+            new Recipe
+            {
+                Id = "charcoal",
+                NameKey = "recipe_charcoal_name",
+                DescKey = "recipe_charcoal_desc",
+                Kind = RecipeKind.Charcoal,
+                PrimaryInputId = Liquid.LIQUID_PLANT_MATTER,
+                MaxYield = 0.50,
+                PrimaryOutputId = Liquid.LIQUID_CHAR,
+            },
+            new Recipe
+            {
+                Id = "saltpeter",
+                NameKey = "recipe_saltpeter_name",
+                DescKey = "recipe_saltpeter_desc",
+                Kind = RecipeKind.Saltpeter,
+                PrimaryInputId = Liquid.LIQUID_ORGANIC_WASTE,
+                SecondaryInputId = Liquid.LIQUID_MINERAL,
+                CatalystId = Liquid.LIQUID_CATALYTIC_CULTURE,
+                MaxYield = 0.25,
+                PrimaryOutputId = Liquid.LIQUID_SALTPETER,
+                ByproductOutputId = Liquid.LIQUID_DEBRIS,
+            },
+            new Recipe
+            {
+                Id = "black_powder",
+                NameKey = "recipe_black_powder_name",
+                DescKey = "recipe_black_powder_desc",
+                Kind = RecipeKind.Parts,
+                PrimaryInputId = Liquid.LIQUID_SALTPETER,
+                SecondaryInputId = Liquid.LIQUID_CHAR,
+                ThirdInputId = Liquid.LIQUID_SULFUR,
+                Parts1 = 15,
+                Parts2 = 3,
+                Parts3 = 2,
+                OutParts = 20,
+                MaxYield = 1.0,
+                PrimaryOutputId = Liquid.LIQUID_BLACK_POWDER,
+            },
+            // 以下照 [AZ]原版化学拓展的反应配比，一条配方只做一步反应
+            new Recipe
+            {
+                Id = "az_aromatic_salt",
+                NameKey = "recipe_az_aromatic_salt_name",
+                DescKey = "recipe_az_aromatic_salt_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                GroupKey = "recipe_group_aspirin",
+                PrimaryInputId = "az_vce_phenol",
+                SecondaryInputId = Liquid.LIQUID_BASE,
+                Parts1 = 1,
+                Parts2 = 1,
+                OutParts = 2,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_aromatic_salt",
+            },
+            new Recipe
+            {
+                Id = "az_salicylate",
+                NameKey = "recipe_az_salicylate_name",
+                DescKey = "recipe_az_salicylate_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                GroupKey = "recipe_group_aspirin",
+                PrimaryInputId = "az_vce_aromatic_salt",
+                Parts1 = 1,
+                OutParts = 1,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_salicylate",
+            },
+            new Recipe
+            {
+                Id = "az_salicylic",
+                NameKey = "recipe_az_salicylic_name",
+                DescKey = "recipe_az_salicylic_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                GroupKey = "recipe_group_aspirin",
+                PrimaryInputId = "az_vce_salicylate",
+                SecondaryInputId = Liquid.LIQUID_ACID,
+                Parts1 = 1,
+                Parts2 = 1,
+                OutParts = 1,
+                ByParts = 1,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_salicylic",
+                ByproductOutputId = Liquid.LIQUID_WATER,
+            },
+            new Recipe
+            {
+                Id = "az_aspirin",
+                NameKey = "recipe_az_aspirin_name",
+                DescKey = "recipe_az_aspirin_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                GroupKey = "recipe_group_aspirin",
+                PrimaryInputId = "az_vce_salicylic",
+                SecondaryInputId = Liquid.LIQUID_ACID,
+                Parts1 = 1,
+                Parts2 = 1,
+                OutParts = 1,
+                ByParts = 1,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_aspirin",
+                ByproductOutputId = Liquid.LIQUID_WATER,
+            },
+            new Recipe
+            {
+                Id = "az_nitro",
+                NameKey = "recipe_az_nitro_name",
+                DescKey = "recipe_az_nitro_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                GroupKey = "recipe_group_paracetamol",
+                PrimaryInputId = "az_vce_phenol",
+                SecondaryInputId = Liquid.LIQUID_ACID,
+                Parts1 = 1,
+                Parts2 = 1,
+                OutParts = 1,
+                ByParts = 1,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_nitro_aromatic",
+                ByproductOutputId = Liquid.LIQUID_WATER,
+            },
+            new Recipe
+            {
+                Id = "az_amino",
+                NameKey = "recipe_az_amino_name",
+                DescKey = "recipe_az_amino_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                GroupKey = "recipe_group_paracetamol",
+                PrimaryInputId = "az_vce_nitro_aromatic",
+                SecondaryInputId = Liquid.LIQUID_REDUCING_AGENT,
+                Parts1 = 1,
+                Parts2 = 1,
+                OutParts = 1,
+                ByParts = 1,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_amino_aromatic",
+                ByproductOutputId = Liquid.LIQUID_WATER,
+            },
+            new Recipe
+            {
+                Id = "az_paracetamol",
+                NameKey = "recipe_az_paracetamol_name",
+                DescKey = "recipe_az_paracetamol_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                GroupKey = "recipe_group_paracetamol",
+                PrimaryInputId = "az_vce_amino_aromatic",
+                SecondaryInputId = Liquid.LIQUID_ACID,
+                Parts1 = 1,
+                Parts2 = 1,
+                OutParts = 1,
+                ByParts = 1,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_paracetamol",
+                ByproductOutputId = Liquid.LIQUID_WATER,
+            },
+            new Recipe
+            {
+                Id = "az_soap",
+                NameKey = "recipe_az_soap_name",
+                DescKey = "recipe_az_soap_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                PrimaryInputId = Liquid.LIQUID_FAT,
+                SecondaryInputId = Liquid.LIQUID_BASE,
+                Parts1 = 1,
+                Parts2 = 1,
+                OutParts = 2,
+                MaxYield = 1.0,
+                PrimaryOutputId = "az_vce_soap",
+            },
+            new Recipe
+            {
+                Id = "az_sugar",
+                NameKey = "recipe_az_sugar_name",
+                DescKey = "recipe_az_sugar_desc",
+                Kind = RecipeKind.Parts,
+                ModId = AZ_CHEMISTRY,
+                PrimaryInputId = Liquid.LIQUID_STARCH,
+                CatalystId = Liquid.LIQUID_CATALYTIC_CULTURE,
+                Parts1 = 1,
+                OutParts = 1,
+                MaxYield = 1.0,
+                PrimaryOutputId = Liquid.LIQUID_SUGAR,
+            },
         };
 
         public static Recipe FindById(string id)
@@ -141,10 +343,22 @@ namespace HypertechFluidSplitter
             if (string.IsNullOrEmpty(id)) return null;
             for (int i = 0; i < All.Length; i++)
             {
-                if (All[i].Id == id) return All[i];
+                if (All[i].Id == id) return IsAvailable(All[i]) ? All[i] : null;
             }
             return null;
         }
+
+        // 联动配方：对方模组没启用，或者它的液体没注册上，就当这条配方不存在
+        public static bool IsAvailable(Recipe r)
+        {
+            if (string.IsNullOrEmpty(r.ModId)) return true;
+            if (!ModLoader.IsModEnabled(r.ModId)) return false;
+            return LiquidExists(r.PrimaryInputId) && LiquidExists(r.SecondaryInputId) && LiquidExists(r.ThirdInputId)
+                && LiquidExists(r.CatalystId) && LiquidExists(r.PrimaryOutputId) && LiquidExists(r.ByproductOutputId);
+        }
+
+        private static bool LiquidExists(string id) =>
+            string.IsNullOrEmpty(id) || (Liquid.LiquidDict != null && Liquid.LiquidDict.ContainsKey(id));
 
         // 试算（只算不动罐子）。wantOutUl 是想要的主产物量，long.MaxValue 表示按上限做。
         // 先按原料、溶剂算出上限，再找出够做出 wantOutUl 的最少原料量。
@@ -157,7 +371,7 @@ namespace HypertechFluidSplitter
                 return res;
             }
 
-            // 1. 主料、副料要有
+            // 1. 原料都要有
             long avail1 = tank.GetAmountUl(r.PrimaryInputId);
             if (avail1 <= 0L)
             {
@@ -174,6 +388,18 @@ namespace HypertechFluidSplitter
                 {
                     res.FailKey = "status_missing_input";
                     res.FailArg = Loc.LiquidName(r.SecondaryInputId);
+                    return res;
+                }
+            }
+
+            long avail3 = 0L;
+            if (!string.IsNullOrEmpty(r.ThirdInputId))
+            {
+                avail3 = tank.GetAmountUl(r.ThirdInputId);
+                if (avail3 <= 0L)
+                {
+                    res.FailKey = "status_missing_input";
+                    res.FailArg = Loc.LiquidName(r.ThirdInputId);
                     return res;
                 }
             }
@@ -230,6 +456,43 @@ namespace HypertechFluidSplitter
                     return res;
                 }
                 limitedBySolvent = uMax < maxByInputs;
+            }
+            else if (r.Kind == RecipeKind.Charcoal)
+            {
+                uMax = Math.Min(avail1, maxRawBySolvent);
+                if (uMax < 2L)
+                {
+                    res.FailKey = avail1 < 2L ? "status_input_too_small" : "status_no_solvent";
+                    return res;
+                }
+                limitedBySolvent = uMax < avail1;
+            }
+            else if (r.Kind == RecipeKind.Saltpeter)
+            {
+                long maxByInputs = Math.Min(avail1, avail2 * 40L);
+                // 每 40 份有机废物搭 1 份矿物质；先除后乘，装了无损模组时也不会溢出
+                long maxBySolvent = maxRawBySolvent / 41L * 40L + maxRawBySolvent % 41L * 40L / 41L;
+                uMax = Math.Min(maxByInputs, maxBySolvent);
+                if (uMax < 4L)
+                {
+                    res.FailKey = maxByInputs < 4L ? "status_input_too_small" : "status_no_solvent";
+                    return res;
+                }
+                limitedBySolvent = uMax < maxByInputs;
+            }
+            else if (r.Kind == RecipeKind.Parts)
+            {
+                long batches = avail1 / r.Parts1;
+                if (r.Parts2 > 0L) batches = Math.Min(batches, avail2 / r.Parts2);
+                if (r.Parts3 > 0L) batches = Math.Min(batches, avail3 / r.Parts3);
+                long affordable = maxRawBySolvent / r.PartsIn;
+                uMax = Math.Min(batches, affordable) * r.Parts1;
+                if (uMax <= 0L)
+                {
+                    res.FailKey = batches <= 0L ? "status_input_too_small" : "status_no_solvent";
+                    return res;
+                }
+                limitedBySolvent = affordable < batches;
             }
             else // RecipeKind.Fanta: 1 methylol + 0.75 reducing_agent -> 0.1 fanta
             {
@@ -290,6 +553,19 @@ namespace HypertechFluidSplitter
 
         private static long FantaReducingFor(long u) => u > 0L ? (u * 3L + 3L) / 4L : 0L;
 
+        private static long SaltpeterMineralFor(long u) => (u + 39L) / 40L;
+
+        // 主料用量取整到配方能整除的档位；没有档位要求的配方原样返回
+        private static long Snap(Recipe r, long u)
+        {
+            switch (r.Kind)
+            {
+                case RecipeKind.Fanta: return SnapFanta(u);
+                case RecipeKind.Parts: return u / r.Parts1 * r.Parts1;
+                default: return u;
+            }
+        }
+
         private static double ExtractionYield(Recipe r, long u, long availCat)
         {
             double ratio = (double)availCat / (double)u;
@@ -306,6 +582,9 @@ namespace HypertechFluidSplitter
             {
                 case RecipeKind.Extraction: return (long)Math.Floor(u * ExtractionYield(r, u, availCat));
                 case RecipeKind.Nomore: return (u * 6L) / 10L;
+                case RecipeKind.Charcoal: return u / 2L;
+                case RecipeKind.Saltpeter: return u / 4L;
+                case RecipeKind.Parts: return u / r.Parts1 * r.OutParts;
                 default: return u / 10L;
             }
         }
@@ -313,16 +592,14 @@ namespace HypertechFluidSplitter
         // 在 [1, uMax] 里二分找出产物 >= wantOutUl 的最少主料用量
         private static long UnitsFor(Recipe r, long wantOutUl, long uMax, long availCat)
         {
-            bool fanta = r.Kind == RecipeKind.Fanta;
             long lo = 1L, hi = uMax;
             while (lo < hi)
             {
                 long mid = lo + (hi - lo) / 2L;
-                long um = fanta ? SnapFanta(mid) : mid;
-                if (Output1For(r, um, availCat) >= wantOutUl) hi = mid;
+                if (Output1For(r, Snap(r, mid), availCat) >= wantOutUl) hi = mid;
                 else lo = mid + 1L;
             }
-            return fanta ? SnapFanta(lo) : lo;
+            return Snap(r, lo);
         }
 
         private static void Fill(ref EvalResult res, SplitterTank tank, Recipe r, long u, long availCat)
@@ -348,6 +625,34 @@ namespace HypertechFluidSplitter
                 res.Output1Ul = out1;
                 res.Output2Ul = u - out1;
                 res.EffectiveYield = 0.60;
+            }
+            else if (r.Kind == RecipeKind.Charcoal)
+            {
+                res.Input1Ul = u;
+                res.RawTotalUl = u;
+                res.Output1Ul = u / 2L;
+                res.EffectiveYield = 0.50;
+            }
+            else if (r.Kind == RecipeKind.Saltpeter)
+            {
+                long mineral = SaltpeterMineralFor(u);
+                res.Input1Ul = u;
+                res.Input2Ul = mineral;
+                res.RawTotalUl = u + mineral;
+                res.Output1Ul = u / 4L;
+                res.Output2Ul = u - res.Output1Ul;
+                res.EffectiveYield = 0.25;
+            }
+            else if (r.Kind == RecipeKind.Parts)
+            {
+                long batches = u / r.Parts1;
+                res.Input1Ul = u;
+                res.Input2Ul = batches * r.Parts2;
+                res.Input3Ul = batches * r.Parts3;
+                res.RawTotalUl = batches * r.PartsIn;
+                res.Output1Ul = batches * r.OutParts;
+                res.Output2Ul = batches * r.ByParts;
+                res.EffectiveYield = r.MaxYield;
             }
             else
             {
@@ -375,6 +680,8 @@ namespace HypertechFluidSplitter
                 tank.RemoveFluid(r.PrimaryInputId, eval.Input1Ul);
             if (eval.Input2Ul > 0L && !string.IsNullOrEmpty(r.SecondaryInputId))
                 tank.RemoveFluid(r.SecondaryInputId, eval.Input2Ul);
+            if (eval.Input3Ul > 0L && !string.IsNullOrEmpty(r.ThirdInputId))
+                tank.RemoveFluid(r.ThirdInputId, eval.Input3Ul);
 
             if (eval.Output1Ul > 0L && !string.IsNullOrEmpty(r.PrimaryOutputId))
                 tank.FillLayer(r.PrimaryOutputId, eval.Output1Ul);

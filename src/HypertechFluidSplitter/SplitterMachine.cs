@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using TMPro;
@@ -12,6 +13,7 @@ namespace HypertechFluidSplitter
     public static class SplitterMachine
     {
         private const string POPUP_ENTRY_PREFIX = "hfs_entry_";
+        private const string POPUP_GROUP_PREFIX = "group:"; // 分组标题行：点了只展开或收起，不算选中
 
         private static readonly Color ColReady = new Color(0.55f, 0.90f, 0.55f, 1f);
         private static readonly Color ColWarn = new Color(0.95f, 0.72f, 0.40f, 1f);
@@ -21,7 +23,7 @@ namespace HypertechFluidSplitter
         private static readonly Color ColHover = new Color(0.72f, 0.92f, 0.96f, 1f);
         private static readonly Color ColInfo = MachineryStyle.BODY_TEXT;
 
-        // 合成页预览：最多 5 行（2 种原料 + 催化剂 + 2 种产物）
+        // 合成页预览：最多 5 行（原料 + 催化剂 + 产物）
         private const int SYNTH_ROWS = 5;
         private const int SYNTH_ROW_Y = 81;
         private const int SYNTH_ROW_STEP = 11;
@@ -36,6 +38,8 @@ namespace HypertechFluidSplitter
 
         private static string popupTitle;
         private static List<PopupEntry> popupEntries;
+        private static Func<List<PopupEntry>> popupRebuild; // 展开、收起后重新列一遍；没有分组的弹窗为空
+        private static readonly HashSet<string> openGroups = new HashSet<string>();
         private static Action<string> popupSelect;
         private static TextMeshProUGUI cachedHeaderTmp;
         private static string savedHeaderTitle;
@@ -1280,6 +1284,7 @@ namespace HypertechFluidSplitter
                 }
                 AddRow(r.PrimaryInputId, t.GetAmountUl(r.PrimaryInputId), -ev.Input1Ul, false);
                 AddRow(r.SecondaryInputId, t.GetAmountUl(r.SecondaryInputId), -ev.Input2Ul, false);
+                AddRow(r.ThirdInputId, t.GetAmountUl(r.ThirdInputId), -ev.Input3Ul, false);
                 AddRow(r.CatalystId, ev.CatalystUl, 0L, true);
                 AddRow(r.PrimaryOutputId, t.GetAmountUl(r.PrimaryOutputId), ev.Output1Ul, false);
                 AddRow(r.ByproductOutputId, t.GetAmountUl(r.ByproductOutputId), ev.Output2Ul, false);
@@ -1751,12 +1756,36 @@ namespace HypertechFluidSplitter
             return entries;
         }
 
-        private static void OpenRecipePopup(GameItem machine, Action onChanged)
+        private static List<PopupEntry> BuildRecipeEntries(GameItem machine)
         {
             SplitterTank tank = SplitterTank.LoadFrom(machine);
             var entries = new List<PopupEntry>();
+            string group = null;
+            int step = 0;
             foreach (SplitterRecipes.Recipe r in SplitterRecipes.All)
             {
+                if (!SplitterRecipes.IsAvailable(r)) continue;
+
+                // 同组的配方在表里是挨着的，碰到新的一组先放一行标题
+                if (!string.Equals(r.GroupKey, group, StringComparison.Ordinal))
+                {
+                    group = r.GroupKey;
+                    step = 0;
+                    if (group != null)
+                    {
+                        int count = SplitterRecipes.All.Count(x => x.GroupKey == group && SplitterRecipes.IsAvailable(x));
+                        entries.Add(new PopupEntry
+                        {
+                            Id = POPUP_GROUP_PREFIX + group,
+                            Title = Loc.T(openGroups.Contains(group) ? "ui_popup_group_open_fmt" : "ui_popup_group_closed_fmt", Loc.T(group + "_name")),
+                            Detail = Loc.T(group + "_desc"),
+                            Status = Loc.T("ui_popup_steps_fmt", count)
+                        });
+                    }
+                }
+                step++;
+                if (group != null && !openGroups.Contains(group)) continue;
+
                 SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(tank, r);
                 string status;
                 if (ev.CanRun)
@@ -1768,23 +1797,34 @@ namespace HypertechFluidSplitter
                 entries.Add(new PopupEntry
                 {
                     Id = r.Id,
-                    Title = Loc.T(r.NameKey),
+                    Title = group == null ? Loc.T(r.NameKey) : Loc.T("ui_popup_step_fmt", step, Loc.T(r.NameKey)),
                     Detail = Loc.T(r.DescKey),
                     Status = status,
                     Selected = tank.SelectedRecipeId == r.Id
                 });
             }
-            OpenPopup(machine, Loc.T("ui_popup_title"), entries, id =>
+            return entries;
+        }
+
+        private static void OpenRecipePopup(GameItem machine, Action onChanged)
+        {
+            // 每次打开都收着，只展开正在用的那一组
+            openGroups.Clear();
+            string current = SplitterRecipes.FindById(SplitterTank.LoadFrom(machine).SelectedRecipeId)?.GroupKey;
+            if (current != null) openGroups.Add(current);
+
+            OpenPopup(machine, Loc.T("ui_popup_title"), BuildRecipeEntries(machine), id =>
             {
                 if (SplitterRecipes.FindById(id) == null) return;
                 SplitterTank t = SplitterTank.LoadFrom(machine);
                 t.SelectedRecipeId = id;
                 t.SaveTo(machine);
                 onChanged?.Invoke();
-            });
+            }, () => BuildRecipeEntries(machine));
         }
 
-        private static void OpenPopup(GameItem machine, string title, List<PopupEntry> entries, Action<string> onSelect)
+        private static void OpenPopup(GameItem machine, string title, List<PopupEntry> entries, Action<string> onSelect,
+            Func<List<PopupEntry>> rebuild = null)
         {
             if (machine == null || entries.Count == 0) return;
             if (ChemFinisherUIManager.Instance != null)
@@ -1792,10 +1832,13 @@ namespace HypertechFluidSplitter
                 popupTitle = title;
                 popupEntries = entries;
                 popupSelect = onSelect;
+                popupRebuild = rebuild;
                 ChemFinisherUIManager.Instance.OpenUI(machine);
                 return;
             }
             // 没有弹窗可用的场景：直接切到下一项
+            entries.RemoveAll(e => e.Id.StartsWith(POPUP_GROUP_PREFIX, StringComparison.Ordinal));
+            if (entries.Count == 0) return;
             int cur = entries.FindIndex(e => e.Selected);
             onSelect(entries[(cur + 1) % entries.Count].Id);
         }
@@ -1825,6 +1868,7 @@ namespace HypertechFluidSplitter
             headerOwnedByUs = false;
             popupEntries = null;
             popupSelect = null;
+            popupRebuild = null;
         }
 
         internal static bool HandlePopupOpen(ChemFinisherUIManager ui, GameItem machine)
@@ -1850,6 +1894,20 @@ namespace HypertechFluidSplitter
                 headerOwnedByUs = true;
             }
 
+            FillPopup(ui);
+
+            ScrollRect sr = ui.LayoutGroup.GetComponentInParent<ScrollRect>(includeInactive: true);
+            if (sr != null && sr.content == ui.LayoutGroup.transform)
+            {
+                sr.StopMovement();
+                RectTransform rt = (RectTransform)ui.LayoutGroup.transform;
+                rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, 0f);
+            }
+            return false;
+        }
+
+        private static void FillPopup(ChemFinisherUIManager ui)
+        {
             for (int i = ui.LayoutGroup.transform.childCount - 1; i >= 0; i--)
                 UnityEngine.Object.Destroy(ui.LayoutGroup.transform.GetChild(i).gameObject);
 
@@ -1865,15 +1923,6 @@ namespace HypertechFluidSplitter
                 if (elem.volumeTMP != null) elem.volumeTMP.text = entry.Detail;
                 if (elem.dryTMP != null) elem.dryTMP.text = entry.Status;
             }
-
-            ScrollRect sr = ui.LayoutGroup.GetComponentInParent<ScrollRect>(includeInactive: true);
-            if (sr != null && sr.content == ui.LayoutGroup.transform)
-            {
-                sr.StopMovement();
-                RectTransform rt = (RectTransform)ui.LayoutGroup.transform;
-                rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, 0f);
-            }
-            return false;
         }
 
         internal static bool HandlePopupSelect(ChemFinisherUIManager ui, string identifier)
@@ -1881,10 +1930,22 @@ namespace HypertechFluidSplitter
             if (ui?.currentItem == null || !IsSplitter(ui.currentItem)) return true;
             if (string.IsNullOrEmpty(identifier) || !identifier.StartsWith(POPUP_ENTRY_PREFIX, StringComparison.Ordinal)) return true;
 
+            string id = identifier.Substring(POPUP_ENTRY_PREFIX.Length);
+            if (id.StartsWith(POPUP_GROUP_PREFIX, StringComparison.Ordinal))
+            {
+                // 点的是分组标题：展开或收起，弹窗不关，滚动位置也不动
+                if (popupRebuild == null) return false;
+                string group = id.Substring(POPUP_GROUP_PREFIX.Length);
+                if (!openGroups.Remove(group)) openGroups.Add(group);
+                popupEntries = popupRebuild();
+                FillPopup(ui);
+                return false;
+            }
+
             Action<string> select = popupSelect;
             if (ui.UIPanel != null) ui.UIPanel.SetActive(false);
             RestoreHeaderIfOwned();
-            select?.Invoke(identifier.Substring(POPUP_ENTRY_PREFIX.Length));
+            select?.Invoke(id);
             return false;
         }
 

@@ -18,6 +18,34 @@ recipe_nomore_name,奥克莫吸合成
 recipe_nomore_desc,1 梦帽菇萃取液 + 1 还原剂 + 脂合剂\n-> 0.6 奥克莫吸 + 0.4 不溶性碎屑
 recipe_fanta_name,芬太合成
 recipe_fanta_desc,1 N-羟甲基碱 + 0.75 还原剂\n-> 0.1 芬太
+recipe_charcoal_name,木炭烧制
+recipe_charcoal_desc,植物质\n-> 50% 木炭
+recipe_saltpeter_name,硝石合成
+recipe_saltpeter_desc,40 有机废物 + 1 矿物质 + 催化菌种\n-> 10 硝石 + 30 不溶性碎屑
+recipe_black_powder_name,火药合成
+recipe_black_powder_desc,15 硝石 + 3 木炭 + 2 硫磺\n-> 20 火药
+recipe_group_aspirin_name,阿司匹林
+recipe_group_aspirin_desc,苯酚 + 碱 + 酸\n-> 阿司匹林
+recipe_az_aromatic_salt_name,芳香族盐合成
+recipe_az_aromatic_salt_desc,1 苯酚 + 1 碱\n-> 2 芳香族盐
+recipe_az_salicylate_name,水杨酸盐合成
+recipe_az_salicylate_desc,芳香族盐\n-> 100% 水杨酸盐
+recipe_az_salicylic_name,水杨酸合成
+recipe_az_salicylic_desc,1 水杨酸盐 + 1 酸\n-> 1 水杨酸 + 1 水
+recipe_az_aspirin_name,阿司匹林合成
+recipe_az_aspirin_desc,1 水杨酸 + 1 酸\n-> 1 阿司匹林 + 1 水
+recipe_group_paracetamol_name,对乙酰氨基酚
+recipe_group_paracetamol_desc,苯酚 + 酸 + 还原剂\n-> 对乙酰氨基酚
+recipe_az_nitro_name,硝基芳香化合物合成
+recipe_az_nitro_desc,1 苯酚 + 1 酸\n-> 1 硝基芳香化合物 + 1 水
+recipe_az_amino_name,氨基芳香化合物合成
+recipe_az_amino_desc,1 硝基芳香化合物 + 1 还原剂\n-> 1 氨基芳香化合物 + 1 水
+recipe_az_paracetamol_name,对乙酰氨基酚合成
+recipe_az_paracetamol_desc,1 氨基芳香化合物 + 1 酸\n-> 1 对乙酰氨基酚 + 1 水
+recipe_az_soap_name,肥皂合成
+recipe_az_soap_desc,1 脂肪/油脂 + 1 碱\n-> 2 肥皂
+recipe_az_sugar_name,淀粉糖化
+recipe_az_sugar_desc,淀粉 + 催化菌种\n-> 100% 糖
 
 tank_empty,空空如也 和模组的赞一样
 tank_no_match,没有找到
@@ -70,6 +98,10 @@ ui_synth_keep,不消耗
 ui_popup_title,选择配方
 ui_popup_selected_prefix,"[当前] "
 ui_popup_ready_fmt,{0} {1}
+ui_popup_group_closed_fmt,[+] {0}
+ui_popup_group_open_fmt,[-] {0}
+ui_popup_step_fmt,{0}. {1}
+ui_popup_steps_fmt,共 {0} 步
 
 status_no_recipe,未选配方
 status_missing_input,缺：{0}

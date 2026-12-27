@@ -18,6 +18,34 @@ recipe_nomore_name,Nomore Synthesis
 recipe_nomore_desc,1 Dream Cap Ext. + 1 Reducing + Lipobond\n-> 0.6 Nomore + 0.4 Insoluble Debris
 recipe_fanta_name,Fanta Synthesis
 recipe_fanta_desc,1 N-Methylol Base + 0.75 Reducing Agent\n-> 0.1 Fanta
+recipe_charcoal_name,Charcoal Making
+recipe_charcoal_desc,Plant Matter\n-> 50% Charcoal
+recipe_saltpeter_name,Saltpeter Synthesis
+recipe_saltpeter_desc,40 Org. Waste + 1 Mineral + Culture\n-> 10 Saltpeter + 30 Insoluble Debris
+recipe_black_powder_name,Gunpowder Synthesis
+recipe_black_powder_desc,15 Saltpeter + 3 Charcoal + 2 Sulfur\n-> 20 Gunpowder
+recipe_group_aspirin_name,Aspirin
+recipe_group_aspirin_desc,Phenol + Base + Acid\n-> Aspirin
+recipe_az_aromatic_salt_name,Aromatic Salt Synthesis
+recipe_az_aromatic_salt_desc,1 Phenol + 1 Base\n-> 2 Aromatic Salt
+recipe_az_salicylate_name,Salicylate Synthesis
+recipe_az_salicylate_desc,Aromatic Salt\n-> 100% Salicylate
+recipe_az_salicylic_name,Salicylic Acid Synthesis
+recipe_az_salicylic_desc,1 Salicylate + 1 Acid\n-> 1 Salicylic Acid + 1 Water
+recipe_az_aspirin_name,Aspirin Synthesis
+recipe_az_aspirin_desc,1 Salicylic Acid + 1 Acid\n-> 1 Aspirin + 1 Water
+recipe_group_paracetamol_name,Paracetamol
+recipe_group_paracetamol_desc,Phenol + Acid + Reducing Agent\n-> Paracetamol
+recipe_az_nitro_name,Nitroaromatic Synthesis
+recipe_az_nitro_desc,1 Phenol + 1 Acid\n-> 1 Nitroaromatic + 1 Water
+recipe_az_amino_name,Aminoaromatic Synthesis
+recipe_az_amino_desc,1 Nitroaromatic + 1 Reducing Agent\n-> 1 Aminoaromatic + 1 Water
+recipe_az_paracetamol_name,Paracetamol Synthesis
+recipe_az_paracetamol_desc,1 Aminoaromatic + 1 Acid\n-> 1 Paracetamol + 1 Water
+recipe_az_soap_name,Soap Making
+recipe_az_soap_desc,1 Fat/Oil + 1 Base\n-> 2 Soap
+recipe_az_sugar_name,Starch Saccharification
+recipe_az_sugar_desc,Starch + Culture\n-> 100% Sugar
 
 tank_empty,Empty just like my likes
 tank_no_match,Nothing found
@@ -70,6 +98,10 @@ ui_synth_keep,kept
 ui_popup_title,Select Recipe
 ui_popup_selected_prefix,"[Active] "
 ui_popup_ready_fmt,{0} {1}
+ui_popup_group_closed_fmt,[+] {0}
+ui_popup_group_open_fmt,[-] {0}
+ui_popup_step_fmt,{0}. {1}
+ui_popup_steps_fmt,{0} steps
 
 status_no_recipe,No Recipe
 status_missing_input,Missing: {0}
