@@ -13,18 +13,15 @@ namespace HypertechFluidSplitter
     {
         private const float TOP = 58f;
         private const float HEIGHT = 38f;
-        private const float FIELD_X = 60f;
-        private const float FIELD_W = 324f;
-        private const float FIND_X = 397f;
-        private const float FIND_W = 205f;
-        private const float STAR_X = 614f;
-        private const float STAR_W = 48f;
+        private const float FIELD_X = 36f;       // 两头和下面的表格对齐
+        private const float FIELD_W = 348f;
+        private const float FIND_X = 396f;
+        private const float FIND_W = 220f;
+        private const float STAR_X = 628f;
+        private const float STAR_W = 56f;
         private const float BORDER = 3f;
         private const float FONT = 18f;
         private const float LIST_DOWN = 39f;     // 列表让出多高
-        private const float ROW_STAR = 33f;      // 每条配方那颗星多大
-        private const float ROW_STAR_GAP = 5f;
-        private const float DETAIL_W = 380f;     // 有星的行，配比那两行字放宽到这么多
         private const float TYPING_WAIT = 0.15f; // 停手这么久才开始筛
         private const int FRAME_MS = 14;         // 查找时每帧最多占多久
 
@@ -247,40 +244,24 @@ namespace HypertechFluidSplitter
             SplitterMachine.RefreshRecipePopup(ui, toTop: true);
         }
 
-        // ---------- 每条配方的星 ----------
+        // ---------- 给表格用 ----------
 
-        public static void AddRowStar(ChemFinisherUIManager ui, GameObject entry, ChemFinishElement elem, SplitterRecipes.Recipe recipe)
+        public static void ToggleStar(ChemFinisherUIManager ui, SplitterRecipes.Recipe recipe)
         {
-            Button select = entry.GetComponentInChildren<Button>(true);
-            if (select == null) return;
-            RectTransform at = (RectTransform)select.transform;
-            RectTransform star = NewRect("HfsStar", at.parent);
-            star.anchorMin = at.anchorMin;
-            star.anchorMax = at.anchorMax;
-            star.pivot = new Vector2(0.5f, 0.5f);
-            star.sizeDelta = new Vector2(ROW_STAR, ROW_STAR);
-            Vector2 size = at.rect.size;
-            star.anchoredPosition = at.anchoredPosition + new Vector2(
-                -at.pivot.x * size.x - ROW_STAR_GAP - ROW_STAR * 0.5f, (0.5f - at.pivot.y) * size.y);
+            PlayClick();
+            RecipeBook.SetStar(recipe, !RecipeBook.IsStarred(recipe));
+            onlyStarred = OnlyStarred; // 最后一颗星去掉了，就回到列全部
+            RecipeBar bar = ui.UIPanel.GetComponent<RecipeBar>();
+            if (bar != null && bar.starImage != null) bar.ShowOnlyStarred();
+            SplitterMachine.RefreshRecipePopup(ui, toTop: false);
+        }
 
-            Image image = star.gameObject.AddComponent<Image>();
-            image.sprite = StarSprite(RecipeBook.IsStarred(recipe));
-            AddButton(image, () =>
-            {
-                PlayClick();
-                RecipeBook.SetStar(recipe, !RecipeBook.IsStarred(recipe));
-                onlyStarred = OnlyStarred; // 最后一颗星去掉了，就回到列全部
-                RecipeBar bar = ui.UIPanel.GetComponent<RecipeBar>();
-                if (bar != null && bar.starImage != null) bar.ShowOnlyStarred();
-                SplitterMachine.RefreshRecipePopup(ui, toTop: false);
-            });
-
-            // 三样原料的配比比较长，这一格放宽到星的左边为止
-            RectTransform detail = elem.volumeTMP != null ? elem.volumeTMP.rectTransform : null;
-            float more = detail != null ? DETAIL_W - detail.rect.width : 0f;
-            if (more <= 0f) return;
-            detail.sizeDelta += new Vector2(more, 0f);
-            detail.anchoredPosition += new Vector2(more * detail.pivot.x, 0f);
+        // 现在这种语言用的字体
+        public static TMP_FontAsset BodyFont(ChemFinisherUIManager ui)
+        {
+            RecipeBar bar = ui.UIPanel.GetComponent<RecipeBar>();
+            return bar != null && bar.inputText != null ? bar.inputText.font
+                : ui.ChemFinishElementPrefab.GetComponentInChildren<TextMeshProUGUI>(true)?.font;
         }
 
         // ---------- 搭起来 ----------
@@ -304,7 +285,7 @@ namespace HypertechFluidSplitter
             BuildField(rowRect, bodyText);
 
             findButton = NewButton("HfsFind", rowRect, FIND_X, FIND_W, like, StartFinder);
-            findText = NewText("Text", findButton.transform, likeText != null ? likeText : bodyText, TextAlignmentOptions.Center);
+            findText = NewText("Text", findButton.transform, (likeText != null ? likeText : bodyText)?.font, TextAlignmentOptions.Center);
             findText.enableAutoSizing = true;
             findText.fontSizeMin = 10f;
             findText.fontSizeMax = 20f;
@@ -336,9 +317,9 @@ namespace HypertechFluidSplitter
             // 光标铺满打字区，会把点击截走；让这一层不接鼠标，点在字上也能进输入框
             viewport.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
 
-            placeholder = NewText("Placeholder", viewport, like, TextAlignmentOptions.Left);
+            placeholder = NewText("Placeholder", viewport, like?.font, TextAlignmentOptions.Left);
             placeholder.color = MachineryStyle.Hex("76706c");
-            inputText = NewText("Text", viewport, like, TextAlignmentOptions.Left);
+            inputText = NewText("Text", viewport, like?.font, TextAlignmentOptions.Left);
             inputText.color = MachineryStyle.Hex("d5d2bb");
             foreach (TextMeshProUGUI t in new[] { placeholder, inputText })
             {
@@ -376,22 +357,26 @@ namespace HypertechFluidSplitter
             Image image = rt.gameObject.AddComponent<Image>();
             Button button = AddButton(image, onClick);
             // 长得和「选择」按钮一样
-            if (like != null && like.targetGraphic is Image skin)
-            {
-                image.sprite = skin.sprite;
-                image.type = skin.type;
-                image.color = skin.color;
-                image.material = skin.material;
-                image.pixelsPerUnitMultiplier = skin.pixelsPerUnitMultiplier;
-                button.colors = like.colors;
-            }
+            if (like != null && CopySkin(image, like.targetGraphic as Image)) button.colors = like.colors;
             else image.color = MachineryStyle.Hex("a9aea6");
             return button;
         }
 
-        private static Button AddButton(Image image, Action onClick)
+        public static bool CopySkin(Image image, Image skin)
         {
-            Button button = image.gameObject.AddComponent<Button>();
+            if (skin == null) return false;
+            image.sprite = skin.sprite;
+            image.type = skin.type;
+            image.color = skin.color;
+            image.material = skin.material;
+            image.pixelsPerUnitMultiplier = skin.pixelsPerUnitMultiplier;
+            return true;
+        }
+
+        // on：点哪里算数，不写就是图本身
+        public static Button AddButton(Image image, Action onClick, GameObject on = null)
+        {
+            Button button = (on != null ? on : image.gameObject).AddComponent<Button>();
             button.targetGraphic = image;
             Navigation nav = button.navigation;
             nav.mode = Navigation.Mode.None; // 不然点过以后按空格又会触发一次
@@ -400,10 +385,10 @@ namespace HypertechFluidSplitter
             return button;
         }
 
-        private static TextMeshProUGUI NewText(string name, Transform parent, TextMeshProUGUI like, TextAlignmentOptions align)
+        public static TextMeshProUGUI NewText(string name, Transform parent, TMP_FontAsset font, TextAlignmentOptions align)
         {
             TextMeshProUGUI t = NewRect(name, parent).gameObject.AddComponent<TextMeshProUGUI>();
-            if (like != null && like.font != null) t.font = like.font;
+            if (font != null) t.font = font;
             t.fontSize = FONT;
             t.alignment = align;
             t.enableWordWrapping = false;
@@ -412,7 +397,7 @@ namespace HypertechFluidSplitter
             return t;
         }
 
-        private static RectTransform NewRect(string name, Transform parent)
+        public static RectTransform NewRect(string name, Transform parent)
         {
             var go = new GameObject(name, typeof(RectTransform)) { layer = parent.gameObject.layer };
             var rt = (RectTransform)go.transform;
@@ -438,18 +423,26 @@ namespace HypertechFluidSplitter
         private static void PlayClick() => EmporiumAudioPlayer.Instance?.audioButton2?.Play();
 
         // 像素星：点亮是金色深描边，没点是空心灰边
-        private static Sprite StarSprite(bool on)
+        public static Sprite StarSprite(bool on)
         {
             Sprite cached = on ? starOn : starOff;
             if (cached != null) return cached;
-            Color fill = MachineryStyle.Hex(on ? "d9a64a" : "a9aea6"), line = MachineryStyle.Hex(on ? "282233" : "78746f");
-            int size = StarShape.Length + 2;
+            Sprite sprite = PixelSprite(StarShape, MachineryStyle.Hex(on ? "d9a64a" : "a9aea6"), MachineryStyle.Hex(on ? "282233" : "78746f"));
+            if (on) starOn = sprite;
+            else starOff = sprite;
+            return sprite;
+        }
+
+        // 按字符画成贴图，外面描一圈边
+        public static Sprite PixelSprite(string[] shape, Color fill, Color line)
+        {
+            int width = shape[0].Length + 2, height = shape.Length + 2;
             bool Solid(int x, int y) =>
-                y >= 0 && y < StarShape.Length && x >= 0 && x < StarShape[y].Length && StarShape[y][x] == '#';
+                y >= 0 && y < shape.Length && x >= 0 && x < shape[y].Length && shape[y][x] == '#';
             var pixels = new List<Color>();
-            for (int y = size - 1; y >= 0; y--) // 贴图从最下面一行开始
+            for (int y = height - 1; y >= 0; y--) // 贴图从最下面一行开始
             {
-                for (int x = 0; x < size; x++)
+                for (int x = 0; x < width; x++)
                 {
                     bool near = false;
                     for (int dy = -1; dy <= 1; dy++)
@@ -459,17 +452,14 @@ namespace HypertechFluidSplitter
                     pixels.Add(Solid(x - 1, y - 1) ? fill : near ? line : Color.clear);
                 }
             }
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false)
             {
                 filterMode = FilterMode.Point,
                 wrapMode = TextureWrapMode.Clamp
             };
             texture.SetPixels(pixels.ToArray());
             texture.Apply();
-            Sprite sprite = Sprite.Create(texture, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 1f);
-            if (on) starOn = sprite;
-            else starOff = sprite;
-            return sprite;
+            return Sprite.Create(texture, new Rect(0f, 0f, width, height), new Vector2(0.5f, 0.5f), 1f);
         }
     }
 }

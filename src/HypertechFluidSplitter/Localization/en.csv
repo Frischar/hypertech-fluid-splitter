@@ -97,7 +97,6 @@ ui_synth_amount,Make
 ui_synth_keep,kept
 ui_popup_title,Select Recipe
 ui_popup_selected_prefix,"[Active] "
-ui_popup_ready_fmt,{0} {1}
 ui_popup_group_closed_fmt,[+] {0}
 ui_popup_group_open_fmt,[-] {0}
 ui_popup_step_fmt,{0}. {1}

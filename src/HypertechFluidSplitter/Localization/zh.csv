@@ -97,7 +97,6 @@ ui_synth_amount,产量
 ui_synth_keep,不消耗
 ui_popup_title,选择配方
 ui_popup_selected_prefix,"[当前] "
-ui_popup_ready_fmt,{0} {1}
 ui_popup_group_closed_fmt,[+] {0}
 ui_popup_group_open_fmt,[-] {0}
 ui_popup_step_fmt,{0}. {1}

@@ -1693,14 +1693,17 @@ namespace HypertechFluidSplitter
 
         // ---------- 复用原版 ChemFinisherUIManager 的滚动弹窗：选配方、选预设、选液体 ----------
 
-        private sealed class PopupEntry
+        internal sealed class PopupEntry
         {
             public string Id;
             public string Title;
             public string Detail = "";
             public string Status = "";
             public bool Selected;
-            public SplitterRecipes.Recipe Recipe; // 配方才有，前面放一颗星
+            // 下面几样只有选配方的表格用
+            public SplitterRecipes.Recipe Recipe; // 分组标题没有
+            public string Product;                // 做出来的是哪种液体，按它放图
+            public bool Ready;                    // 现在能不能做
         }
 
         private static List<PopupEntry> BuildPresetEntries(GameItem machine, MixRecipe current)
@@ -1767,7 +1770,7 @@ namespace HypertechFluidSplitter
                 SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(tank, r);
                 string status;
                 if (ev.CanRun)
-                    status = Loc.T("ui_popup_ready_fmt", SplitterTank.FormatVolume(ev.Output1Ul), Loc.LiquidName(r.PrimaryOutputId));
+                    status = SplitterTank.FormatVolume(ev.Output1Ul);
                 else
                     status = string.IsNullOrEmpty(ev.FailArg)
                         ? Loc.T(ev.FailKey ?? "status_no_recipe")
@@ -1779,7 +1782,9 @@ namespace HypertechFluidSplitter
                     Detail = r.Detail,
                     Status = status,
                     Selected = tank.SelectedRecipeId == r.Id,
-                    Recipe = r
+                    Recipe = r,
+                    Product = r.PrimaryOutputId,
+                    Ready = ev.CanRun
                 });
             }
 
@@ -1814,13 +1819,15 @@ namespace HypertechFluidSplitter
                     step = 0;
                     if (group != null)
                     {
-                        int count = SplitterRecipes.All.Count(x => x.GroupKey == group && SplitterRecipes.IsAvailable(x));
+                        List<SplitterRecipes.Recipe> steps = SplitterRecipes.All
+                            .Where(x => x.GroupKey == group && SplitterRecipes.IsAvailable(x)).ToList();
                         entries.Add(new PopupEntry
                         {
                             Id = POPUP_GROUP_PREFIX + group,
                             Title = Loc.T(openGroups.Contains(group) ? "ui_popup_group_open_fmt" : "ui_popup_group_closed_fmt", Loc.T(group + "_name")),
                             Detail = Loc.T(group + "_desc"),
-                            Status = Loc.T("ui_popup_steps_fmt", count)
+                            Status = Loc.T("ui_popup_steps_fmt", steps.Count),
+                            Product = steps[steps.Count - 1].PrimaryOutputId
                         });
                     }
                 }
@@ -1953,10 +1960,33 @@ namespace HypertechFluidSplitter
             return false;
         }
 
-        private static void FillPopup(ChemFinisherUIManager ui)
+        private static void ClearPopup(ChemFinisherUIManager ui)
         {
             for (int i = ui.LayoutGroup.transform.childCount - 1; i >= 0; i--)
                 UnityEngine.Object.Destroy(ui.LayoutGroup.transform.GetChild(i).gameObject);
+        }
+
+        private static void FillPopup(ChemFinisherUIManager ui)
+        {
+            ClearPopup(ui);
+            if (popupRebuild != null)
+            {
+                try
+                {
+                    RecipeGrid.Fill(ui, popupEntries, id =>
+                    {
+                        EmporiumAudioPlayer.Instance?.audioButton2?.Play();
+                        ui.OnChemRecipeSelected(POPUP_ENTRY_PREFIX + id);
+                    });
+                    return;
+                }
+                catch (Exception e)
+                {
+                    // 表格出了岔子就照原版那样一行行列，照样能选
+                    ModEntry.Instance?.Log?.Error("recipe grid: " + e);
+                    ClearPopup(ui);
+                }
+            }
 
             foreach (PopupEntry entry in popupEntries)
             {
@@ -1969,7 +1999,6 @@ namespace HypertechFluidSplitter
                     elem.displayTMP.text = (entry.Selected ? Loc.T("ui_popup_selected_prefix") : "") + entry.Title;
                 if (elem.volumeTMP != null) elem.volumeTMP.text = entry.Detail;
                 if (elem.dryTMP != null) elem.dryTMP.text = entry.Status;
-                if (entry.Recipe != null) RecipeBar.AddRowStar(ui, go, elem, entry.Recipe);
             }
         }
 
