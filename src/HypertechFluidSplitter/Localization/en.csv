@@ -102,6 +102,10 @@ ui_popup_group_closed_fmt,[+] {0}
 ui_popup_group_open_fmt,[-] {0}
 ui_popup_step_fmt,{0}. {1}
 ui_popup_steps_fmt,{0} steps
+ui_popup_find,Find Recipes
+ui_popup_finding_fmt,Finding {0}%
+ui_popup_found_fmt,{0} Found
+recipe_found_name_fmt,{0} Synthesis
 
 status_no_recipe,No Recipe
 status_missing_input,Missing: {0}

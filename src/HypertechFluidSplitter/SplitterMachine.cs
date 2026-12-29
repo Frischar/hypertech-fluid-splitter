@@ -23,8 +23,8 @@ namespace HypertechFluidSplitter
         private static readonly Color ColHover = new Color(0.72f, 0.92f, 0.96f, 1f);
         private static readonly Color ColInfo = MachineryStyle.BODY_TEXT;
 
-        // 合成页预览：最多 5 行（原料 + 催化剂 + 产物）
-        private const int SYNTH_ROWS = 5;
+        // 合成页预览：最多 6 行（原料 + 催化剂 + 产物）
+        private const int SYNTH_ROWS = 6;
         private const int SYNTH_ROW_Y = 81;
         private const int SYNTH_ROW_STEP = 11;
 
@@ -1232,7 +1232,7 @@ namespace HypertechFluidSplitter
                 synthLimitUl = limit;
                 long amount = synthMax ? limit : Math.Min(synthWantUl, limit);
 
-                recipeNameText.Set(r == null ? "" : Loc.T(r.NameKey), MachineryStyle.VALUE_TEXT);
+                recipeNameText.Set(r == null ? "" : r.Name, MachineryStyle.VALUE_TEXT);
                 synthInput.Set(r == null ? "" : FormatMl(limit > 0L || synthMax ? amount : synthWantUl), MachineryStyle.VALUE_TEXT);
                 // 原版滑块的 SetDisabled 会中断正在进行的拖动，只在状态真的变化时调用
                 if (synthSlider.isDisabled != (limit <= 0L)) synthSlider.SetDisabled(limit <= 0L);
@@ -1700,6 +1700,7 @@ namespace HypertechFluidSplitter
             public string Detail = "";
             public string Status = "";
             public bool Selected;
+            public SplitterRecipes.Recipe Recipe; // 配方才有，前面放一颗星
         }
 
         private static List<PopupEntry> BuildPresetEntries(GameItem machine, MixRecipe current)
@@ -1760,11 +1761,51 @@ namespace HypertechFluidSplitter
         {
             SplitterTank tank = SplitterTank.LoadFrom(machine);
             var entries = new List<PopupEntry>();
+
+            void Add(SplitterRecipes.Recipe r, string title)
+            {
+                SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(tank, r);
+                string status;
+                if (ev.CanRun)
+                    status = Loc.T("ui_popup_ready_fmt", SplitterTank.FormatVolume(ev.Output1Ul), Loc.LiquidName(r.PrimaryOutputId));
+                else
+                    status = string.IsNullOrEmpty(ev.FailArg)
+                        ? Loc.T(ev.FailKey ?? "status_no_recipe")
+                        : Loc.T(ev.FailKey, ev.FailArg);
+                entries.Add(new PopupEntry
+                {
+                    Id = r.Id,
+                    Title = title,
+                    Detail = r.Detail,
+                    Status = status,
+                    Selected = tank.SelectedRecipeId == r.Id,
+                    Recipe = r
+                });
+            }
+
+            if (RecipeBar.Search != "")
+            {
+                foreach (SplitterRecipes.Recipe r in SplitterRecipes.Find(RecipeBar.Search)) Add(r, r.Name);
+                return entries;
+            }
+
+            // 加了星的放最前面
+            foreach (SplitterRecipes.Recipe r in RecipeBook.Starred) Add(r, r.Name);
+            if (RecipeBar.OnlyStarred)
+            {
+                // 只看加星的时候，正在用的那条没加星也留着
+                SplitterRecipes.Recipe current = SplitterRecipes.FindById(tank.SelectedRecipeId);
+                if (current != null && !RecipeBook.IsStarred(current)) Add(current, current.Name);
+                return entries;
+            }
+
             string group = null;
             int step = 0;
             foreach (SplitterRecipes.Recipe r in SplitterRecipes.All)
             {
                 if (!SplitterRecipes.IsAvailable(r)) continue;
+                // 分组里的加了星也留在原来的位置，步骤才连得上
+                if (r.GroupKey == null && RecipeBook.IsStarred(r)) continue;
 
                 // 同组的配方在表里是挨着的，碰到新的一组先放一行标题
                 if (!string.Equals(r.GroupKey, group, StringComparison.Ordinal))
@@ -1785,24 +1826,12 @@ namespace HypertechFluidSplitter
                 }
                 step++;
                 if (group != null && !openGroups.Contains(group)) continue;
-
-                SplitterRecipes.EvalResult ev = SplitterRecipes.Evaluate(tank, r);
-                string status;
-                if (ev.CanRun)
-                    status = Loc.T("ui_popup_ready_fmt", SplitterTank.FormatVolume(ev.Output1Ul), Loc.LiquidName(r.PrimaryOutputId));
-                else
-                    status = string.IsNullOrEmpty(ev.FailArg)
-                        ? Loc.T(ev.FailKey ?? "status_no_recipe")
-                        : Loc.T(ev.FailKey, ev.FailArg);
-                entries.Add(new PopupEntry
-                {
-                    Id = r.Id,
-                    Title = group == null ? Loc.T(r.NameKey) : Loc.T("ui_popup_step_fmt", step, Loc.T(r.NameKey)),
-                    Detail = Loc.T(r.DescKey),
-                    Status = status,
-                    Selected = tank.SelectedRecipeId == r.Id
-                });
+                Add(r, group == null ? r.Name : Loc.T("ui_popup_step_fmt", step, r.Name));
             }
+
+            foreach (SplitterRecipes.Recipe r in RecipeBook.Found
+                .Where(r => SplitterRecipes.IsAvailable(r) && !RecipeBook.IsStarred(r))
+                .OrderBy(r => r.Name, StringComparer.CurrentCulture)) Add(r, r.Name);
             return entries;
         }
 
@@ -1826,7 +1855,8 @@ namespace HypertechFluidSplitter
         private static void OpenPopup(GameItem machine, string title, List<PopupEntry> entries, Action<string> onSelect,
             Func<List<PopupEntry>> rebuild = null)
         {
-            if (machine == null || entries.Count == 0) return;
+            // 配方弹窗里一条都没加星也要能打开，不然没法再加回来
+            if (machine == null || (entries.Count == 0 && rebuild == null)) return;
             if (ChemFinisherUIManager.Instance != null)
             {
                 popupTitle = title;
@@ -1869,6 +1899,28 @@ namespace HypertechFluidSplitter
             popupEntries = null;
             popupSelect = null;
             popupRebuild = null;
+            RecipeBar.Hide(ChemFinisherUIManager.Instance);
+        }
+
+        // 弹窗现在开着的是不是我们的「选择配方」（只有它能重新列）
+        internal static bool IsRecipePopup(ChemFinisherUIManager ui) =>
+            ui != null && popupEntries != null && popupRebuild != null && IsSplitter(ui.currentItem);
+
+        internal static void RefreshRecipePopup(ChemFinisherUIManager ui, bool toTop)
+        {
+            if (!IsRecipePopup(ui)) return;
+            popupEntries = popupRebuild();
+            FillPopup(ui);
+            if (toTop) ScrollToTop(ui);
+        }
+
+        private static void ScrollToTop(ChemFinisherUIManager ui)
+        {
+            ScrollRect sr = ui.LayoutGroup.GetComponentInParent<ScrollRect>(includeInactive: true);
+            if (sr == null || sr.content != ui.LayoutGroup.transform) return;
+            sr.StopMovement();
+            RectTransform rt = (RectTransform)ui.LayoutGroup.transform;
+            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, 0f);
         }
 
         internal static bool HandlePopupOpen(ChemFinisherUIManager ui, GameItem machine)
@@ -1894,15 +1946,10 @@ namespace HypertechFluidSplitter
                 headerOwnedByUs = true;
             }
 
+            if (popupRebuild != null) RecipeBar.Show(ui);
+            else RecipeBar.Hide(ui);
             FillPopup(ui);
-
-            ScrollRect sr = ui.LayoutGroup.GetComponentInParent<ScrollRect>(includeInactive: true);
-            if (sr != null && sr.content == ui.LayoutGroup.transform)
-            {
-                sr.StopMovement();
-                RectTransform rt = (RectTransform)ui.LayoutGroup.transform;
-                rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, 0f);
-            }
+            ScrollToTop(ui);
             return false;
         }
 
@@ -1922,6 +1969,7 @@ namespace HypertechFluidSplitter
                     elem.displayTMP.text = (entry.Selected ? Loc.T("ui_popup_selected_prefix") : "") + entry.Title;
                 if (elem.volumeTMP != null) elem.volumeTMP.text = entry.Detail;
                 if (elem.dryTMP != null) elem.dryTMP.text = entry.Status;
+                if (entry.Recipe != null) RecipeBar.AddRowStar(ui, go, elem, entry.Recipe);
             }
         }
 
@@ -1937,8 +1985,7 @@ namespace HypertechFluidSplitter
                 if (popupRebuild == null) return false;
                 string group = id.Substring(POPUP_GROUP_PREFIX.Length);
                 if (!openGroups.Remove(group)) openGroups.Add(group);
-                popupEntries = popupRebuild();
-                FillPopup(ui);
+                RefreshRecipePopup(ui, toTop: false);
                 return false;
             }
 

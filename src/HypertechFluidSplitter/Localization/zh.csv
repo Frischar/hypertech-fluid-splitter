@@ -102,6 +102,10 @@ ui_popup_group_closed_fmt,[+] {0}
 ui_popup_group_open_fmt,[-] {0}
 ui_popup_step_fmt,{0}. {1}
 ui_popup_steps_fmt,共 {0} 步
+ui_popup_find,查找化学配方
+ui_popup_finding_fmt,查找中 {0}%
+ui_popup_found_fmt,已查到 {0} 条
+recipe_found_name_fmt,{0}合成
 
 status_no_recipe,未选配方
 status_missing_input,缺：{0}

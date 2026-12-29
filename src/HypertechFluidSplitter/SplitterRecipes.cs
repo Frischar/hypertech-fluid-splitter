@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace HypertechFluidSplitter
 {
@@ -40,7 +41,24 @@ namespace HypertechFluidSplitter
             public string GroupKey; // 同一条路线的几步写同一个组名，选配方时收成一行；空 = 单独一行
             public long Parts1, Parts2, Parts3, OutParts, ByParts; // 每份用多少原料、出多少产物，只给 Parts 用
 
+            public bool Found; // 「查找化学配方」查到的，没有写好的名字和说明
+
             public long PartsIn => Parts1 + Parts2 + Parts3;
+
+            public string Name => Found ? Loc.T("recipe_found_name_fmt", Loc.LiquidName(PrimaryOutputId)) : Loc.T(NameKey);
+
+            public string Detail
+            {
+                get
+                {
+                    if (!Found) return Loc.T(DescKey);
+                    string Side(params (string Id, long Parts)[] side) =>
+                        string.Join(" + ", side.Where(p => !string.IsNullOrEmpty(p.Id))
+                            .Select(p => (p.Parts > 0L ? p.Parts + " " : "") + Loc.LiquidName(p.Id)));
+                    return Side((PrimaryInputId, Parts1), (SecondaryInputId, Parts2), (ThirdInputId, Parts3), (CatalystId, 0L))
+                        + "\n-> " + Side((PrimaryOutputId, OutParts), (ByproductOutputId, ByParts));
+                }
+            }
         }
 
         public struct EvalResult
@@ -345,14 +363,33 @@ namespace HypertechFluidSplitter
             {
                 if (All[i].Id == id) return IsAvailable(All[i]) ? All[i] : null;
             }
+            foreach (Recipe r in RecipeBook.Found)
+            {
+                if (r.Id == id) return IsAvailable(r) ? r : null;
+            }
             return null;
         }
 
-        // 联动配方：对方模组没启用，或者它的液体没注册上，就当这条配方不存在
+        // 现在能选的全部配方：写好的在前，查到的在后
+        public static IEnumerable<Recipe> Available => All.Concat(RecipeBook.Found).Where(IsAvailable);
+
+        public static int AvailableFound => RecipeBook.Found.Count(IsAvailable);
+
+        // 搜配方：先列能做出它的，再列要用到它的
+        public static List<Recipe> Find(string text)
+        {
+            bool Hit(string s) => !string.IsNullOrEmpty(s) && s.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0;
+            bool Makes(Recipe r) => Hit(r.Name) || Hit(Loc.LiquidName(r.PrimaryOutputId)) || Hit(Loc.LiquidName(r.ByproductOutputId));
+            List<Recipe> all = Available.ToList();
+            return all.Where(Makes)
+                .Concat(all.Where(r => !Makes(r) && RecipeBook.Needs(r).Any(id => Hit(Loc.LiquidName(id))))).ToList();
+        }
+
+        // 联动和查到的配方：对方模组没启用，或者它的液体没注册上，就当这条配方不存在
         public static bool IsAvailable(Recipe r)
         {
-            if (string.IsNullOrEmpty(r.ModId)) return true;
-            if (!ModLoader.IsModEnabled(r.ModId)) return false;
+            if (string.IsNullOrEmpty(r.ModId) && !r.Found) return true;
+            if (!string.IsNullOrEmpty(r.ModId) && !ModLoader.IsModEnabled(r.ModId)) return false;
             return LiquidExists(r.PrimaryInputId) && LiquidExists(r.SecondaryInputId) && LiquidExists(r.ThirdInputId)
                 && LiquidExists(r.CatalystId) && LiquidExists(r.PrimaryOutputId) && LiquidExists(r.ByproductOutputId);
         }

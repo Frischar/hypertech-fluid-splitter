@@ -156,6 +156,14 @@ namespace HypertechFluidSplitter
             SplitterMachine.HandlePopupSelect(__instance, identifier);
     }
 
+    // 查找配方时试煮的那个容器不用刷新纯度和贴图。
+    // ChemicalHelper 里的方法不要打补丁：游戏一看到就会关掉「没变化的容器跳过反应」，夜里结算会变慢
+    [HarmonyPatch(typeof(WaterFeatureHelper), nameof(WaterFeatureHelper.OnLiquidChanged))]
+    public static class PatchTrialRefresh
+    {
+        public static bool Prefix(GameItem target) => target == null || target != RecipeFinder.Box;
+    }
+
     [HarmonyPatch(typeof(ChemFinisherUIManager), nameof(ChemFinisherUIManager.HideUI))]
     public static class PatchSplitterPopupHide
     {

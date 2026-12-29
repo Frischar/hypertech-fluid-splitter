@@ -30,6 +30,9 @@ namespace HypertechFluidSplitter
 
         // 随存档保存的模组数据：必出的那一台分流器是否已经上过柜台
         public const string DATA_FIRST_SPLITTER_DONE = "first_splitter_done";
+        // 随存档保存的模组数据：查到的配方、加了星的配方
+        public const string DATA_FOUND_RECIPES = "found_recipes";
+        public const string DATA_RECIPE_STARS = "recipe_stars";
 
         // Gameplay constants (verified against user specification)
         public const long BASE_CAPACITY_UL = 1_000_000_000L;     // 1000 L
