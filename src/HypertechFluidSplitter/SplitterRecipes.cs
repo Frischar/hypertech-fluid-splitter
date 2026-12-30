@@ -42,6 +42,7 @@ namespace HypertechFluidSplitter
             public long Parts1, Parts2, Parts3, OutParts, ByParts; // 每份用多少原料、出多少产物，只给 Parts 用
 
             public bool Found; // 「查找化学配方」查到的，没有写好的名字和说明
+            public int? TempFrom, TempTo; // 查到的配方在多少度之间能反应；空 = 这一边没有限制，或者没记
 
             public long PartsIn => Parts1 + Parts2 + Parts3;
 
@@ -56,7 +57,20 @@ namespace HypertechFluidSplitter
                         string.Join(" + ", side.Where(p => !string.IsNullOrEmpty(p.Id))
                             .Select(p => (p.Parts > 0L ? p.Parts + " " : "") + Loc.LiquidName(p.Id)));
                     return Side((PrimaryInputId, Parts1), (SecondaryInputId, Parts2), (ThirdInputId, Parts3), (CatalystId, 0L))
-                        + "\n-> " + Side((PrimaryOutputId, OutParts), (ByproductOutputId, ByParts));
+                        + TempText + "\n-> " + Side((PrimaryOutputId, OutParts), (ByproductOutputId, ByParts));
+                }
+            }
+
+            private string TempText
+            {
+                get
+                {
+                    if (TempFrom == null && TempTo == null) return "";
+                    string text = TempTo == null ? Loc.T("recipe_temp_above_fmt", TempFrom)
+                        : TempFrom == null ? Loc.T("recipe_temp_below_fmt", TempTo)
+                        : TempFrom == TempTo ? Loc.T("recipe_temp_about_fmt", TempFrom)
+                        : Loc.T("recipe_temp_between_fmt", TempFrom, TempTo);
+                    return " (" + text + ")";
                 }
             }
         }
