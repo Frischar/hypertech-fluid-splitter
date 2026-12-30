@@ -107,6 +107,10 @@ ui_popup_find,Find Recipes
 ui_popup_finding_fmt,Finding {0}%
 ui_popup_found_fmt,{0} Found
 recipe_found_name_fmt,{0} Synthesis
+recipe_temp_between_fmt,{0}-{1} C
+recipe_temp_above_fmt,{0} C+
+recipe_temp_below_fmt,{0} C or less
+recipe_temp_about_fmt,about {0} C
 
 status_no_recipe,No Recipe
 status_missing_input,Missing: {0}

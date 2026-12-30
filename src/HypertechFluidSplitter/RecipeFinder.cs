@@ -12,17 +12,21 @@ namespace HypertechFluidSplitter
         private const int MAX_POT = 60;      // 一锅最多几种液体
         private const int FAVOR = 4;         // 当过原料的液体，最多多放几倍
         private const int COLD = 15;         // 百分之多少的锅是冷的
+        private const int HOT = 15;          // 百分之多少的锅在 160 度以上
         private const int BASED = 40;        // 百分之多少的锅拿一样当底，别的都是少量
         private const int MEASURE_UL = 4_000_000; // 量比例时放大到这么多，免得取整差太多
+        private const double ROUND_UL = 2.0;      // 量出来的每个数最多差几微升
         private const int MIN_POT = 3;
         private const int MIN_UL = 1000;
         private const int MAX_UL = 600_000;
         private const float POTS_SHARE = 0.85f; // 乱炖在进度条里占多少，剩下的是量比例
 
-        // 炖锅的温度：常温到 160 度最密，冷的和烧的各留几档
+        // 炖锅的温度：冷的两档，常温到 160 度每 5 度一档，再往上到 320 度每 10 度一档
+        private const int COLD_TEMPS = 2;
+        private const int HOT_TEMPS = 16;
         private static readonly double[] Temps = new[] { -15.0, 5.0 }
             .Concat(Enumerable.Range(0, 29).Select(k => 20.0 + 5 * k))
-            .Concat(new[] { 180.0, 210.0, 260.0, 320.0 }).ToArray();
+            .Concat(Enumerable.Range(1, HOT_TEMPS).Select(k => 160.0 + 10 * k)).ToArray();
 
         // 每种液体先单独在这几个温度煮一遍
         private static readonly double[] Alone = { -15.0, 60.0, 90.0, 120.0, 160.0, 320.0 };
@@ -57,6 +61,8 @@ namespace HypertechFluidSplitter
             public bool[] Seen = new bool[Temps.Length];  // 乱炖时确认过，这一档温度它自己就能反应
             public bool[] Works;       // 每一档温度能不能反应
             public bool Real;          // 不是几条别的反应连起来的
+            public bool[] Use;         // 写成配方时，在哪几档温度里挑
+            public int From, To;       // 写成的配方从第几档到第几档都对
         }
 
         private readonly Random random;
@@ -177,62 +183,94 @@ namespace HypertechFluidSplitter
                 else
                 {
                     pot = RandomPot();
-                    // 冷的只有两档，单独多煮些
-                    temp = random.Next(100) < COLD ? random.Next(2) : 2 + random.Next(Temps.Length - 2);
+                    // 冷的、烧的档少又分得开，单独留几成给它们
+                    int roll = random.Next(100);
+                    temp = roll < COLD ? random.Next(COLD_TEMPS)
+                        : roll < COLD + HOT ? Temps.Length - 1 - random.Next(HOT_TEMPS)
+                        : COLD_TEMPS + random.Next(Temps.Length - COLD_TEMPS - HOT_TEMPS);
                 }
                 Boil(pot, Temps[temp]);
                 yield return 0;
-
-                var inPot = new HashSet<int>(pot.Select(p => p.Liquid));
-                List<int> fresh = Enumerable.Range(0, result.Length).Where(x => result[x] > 0 && !inPot.Contains(x)).ToList();
-                foreach (int product in fresh)
-                {
-                    bool explained = false;
-                    if (byProduct.TryGetValue(product, out List<Find> known))
-                    {
-                        foreach (Find f in known)
-                        {
-                            if (!f.Need.All(inPot.Contains)) continue;
-                            if (!f.Seen[temp])
-                            {
-                                f.Seen[temp] = Makes(pot.Where(p => f.Need.Contains(p.Liquid)).ToList(), Temps[temp], product);
-                                yield return 0;
-                            }
-                            explained = f.Seen[temp];
-                            if (explained) break;
-                        }
-                    }
-                    if (explained) continue;
-
-                    var least = new List<Part>(pot);
-                    foreach (int _ in Reduce(least, temp, product)) yield return 0;
-                    Note(least, temp, product);
-                }
+                foreach (int _ in Learn(pot, temp)) yield return 0;
             }
 
-            foreach (int _ in Unchain()) yield return 0;
-
-            for (int n = 0; n < finds.Count; n++)
+            // 扫温度时会冒出新的，拆连着的反应时也会，所以扫两遍
+            int scanned = 0;
+            for (int pass = 0; pass < 2; pass++)
             {
-                Progress = POTS_SHARE + (1f - POTS_SHARE) * n / finds.Count;
-                foreach (int _ in Scan(finds[n])) yield return 0;
+                for (; scanned < finds.Count; scanned++)
+                {
+                    Progress = Math.Max(Progress, POTS_SHARE + (1f - POTS_SHARE) * scanned / finds.Count);
+                    foreach (int _ in Scan(finds[scanned])) yield return 0;
+                }
+                if (pass > 0) break;
+                foreach (int _ in Unchain()) yield return 0;
             }
             foreach (int _ in KeepRealOnes()) yield return 0;
 
             var recipes = new List<SplitterRecipes.Recipe>();
             foreach (IGrouping<string, Find> group in finds.Where(f => f.Real).GroupBy(f => string.Join("+", f.Need)))
             {
-                Find main = group.Where(f => !Waste.Contains(ids[f.Product]))
-                    .OrderBy(f => Plain.Contains(ids[f.Product]) ? 1 : 0)
-                    .ThenByDescending(f => f.Works.Count(w => w)) // 温度范围窄的多半是它又变成的
-                    .ThenBy(f => ids[f.Product], StringComparer.Ordinal).FirstOrDefault();
-                if (main == null || (main.Need.Length == 1 && ids[main.Product] == "mineral")) continue; // 烧剩的灰不算
-                foreach (int _ in Tune(main)) yield return 0;
-                SplitterRecipes.Recipe r = Measure(main);
-                if (r != null) recipes.Add(r);
+                // 同样的原料换个温度可能出别的东西：前面的配方里没有的产物，单独再写一条
+                List<Find> made = group.Where(f => !Waste.Contains(ids[f.Product])).ToList();
+                var all = new HashSet<int>(made.Select(f => f.Product));
+                var written = new HashSet<int>();
+                var taken = new bool[Temps.Length];
+                foreach (Find f in made.OrderBy(f => Plain.Contains(ids[f.Product]) ? 1 : 0)
+                    .ThenBy(f => Direct(f, all).Contains(true) ? 0 : 1)
+                    .ThenByDescending(f => f.Works.Count(w => w))
+                    .ThenBy(f => ids[f.Product], StringComparer.Ordinal))
+                {
+                    if (written.Contains(f.Product)) continue;
+                    if (f.Need.Length == 1 && ids[f.Product] == "mineral") continue; // 烧剩的灰不算
+                    f.Use = written.Count == 0 ? f.Works : Direct(f, written);
+                    if (!f.Use.Contains(true)) continue;
+                    // 有别的都不出、只出它的温度，就只在那些温度里挑
+                    bool[] own = f.Use.Select((w, t) => w && !taken[t]).ToArray();
+                    if (own.Contains(true)) f.Use = own;
+                    if (!f.Use[f.Temp]) f.Temp = Array.IndexOf(f.Use, true);
+                    foreach (int _ in Tune(f)) yield return 0;
+                    foreach (int _ in Span(f)) yield return 0;
+                    SplitterRecipes.Recipe r = Measure(f);
+                    if (r == null) continue;
+                    recipes.Add(r);
+                    written.Add(f.Product);
+                    if (r.ByproductOutputId != null) written.Add(Array.IndexOf(ids, r.ByproductOutputId));
+                    for (int t = 0; t < taken.Length; t++) taken[t] |= f.Works[t];
+                }
             }
             Recipes = recipes;
             Progress = 1f;
+        }
+
+        // 看刚煮的这锅冒出了什么。已知的配方解释不了的，拆到最少要哪几样，记下来
+        private IEnumerable<int> Learn(List<Part> pot, int temp)
+        {
+            var inPot = new HashSet<int>(pot.Select(p => p.Liquid));
+            List<int> fresh = Enumerable.Range(0, result.Length).Where(x => result[x] > 0 && !inPot.Contains(x)).ToList();
+            foreach (int product in fresh)
+            {
+                bool explained = false;
+                if (byProduct.TryGetValue(product, out List<Find> known))
+                {
+                    foreach (Find f in known)
+                    {
+                        if (!f.Need.All(inPot.Contains)) continue;
+                        if (!f.Seen[temp])
+                        {
+                            f.Seen[temp] = Makes(pot.Where(p => f.Need.Contains(p.Liquid)).ToList(), Temps[temp], product);
+                            yield return 0;
+                        }
+                        explained = f.Seen[temp];
+                        if (explained) break;
+                    }
+                }
+                if (explained) continue;
+
+                var least = new List<Part>(pot);
+                foreach (int _ in Reduce(least, temp, product)) yield return 0;
+                Note(least, temp, product);
+            }
         }
 
         // 反应被调慢时，同一锅连煮几次结果会时有时无。找出一次要煮几下才稳
@@ -366,13 +404,16 @@ namespace HypertechFluidSplitter
             }
         }
 
+        // 每一档温度都试一遍，顺便看这锅换个温度会不会出别的
         private IEnumerable<int> Scan(Find f)
         {
             f.Works = new bool[Temps.Length];
             for (int t = 0; t < Temps.Length; t++)
             {
                 f.Works[t] = Makes(f.Pot, Temps[t], f.Product);
+                f.Seen[t] |= f.Works[t];
                 yield return 0;
+                foreach (int _ in Learn(f.Pot, t)) yield return 0;
             }
         }
 
@@ -409,6 +450,58 @@ namespace HypertechFluidSplitter
             }
         }
 
+        // 哪几档温度是直接反应出来的。先出 others 里的哪样、那样自己又变成它的，不算
+        private bool[] Direct(Find f, HashSet<int> others)
+        {
+            return f.Works.Select((works, t) =>
+            {
+                if (!works) return false;
+                var have = new HashSet<int>(f.Need.Concat(others.Where(x => x != f.Product)));
+                for (bool more = true; more;)
+                {
+                    more = false;
+                    foreach (Find o in finds)
+                    {
+                        if (!o.Works[t] || have.Contains(o.Product) || !o.Need.All(have.Contains)) continue;
+                        if (o.Product == f.Product && o.Need.All(f.Need.Contains)) continue;
+                        have.Add(o.Product);
+                        more = true;
+                    }
+                }
+                return !have.Contains(f.Product);
+            }).ToArray();
+        }
+
+        // 从最合适的温度往两边试，份数还对得上的都算
+        private IEnumerable<int> Span(Find f)
+        {
+            Boil(f.Pot, Temps[f.Temp], f.Product);
+            double[] best = Change(f.Pot);
+            yield return 0;
+            f.From = f.To = f.Temp;
+            foreach (int side in new[] { -1, 1 })
+            {
+                for (int t = f.Temp + side; t >= 0 && t < Temps.Length && f.Use[t]; t += side)
+                {
+                    Boil(f.Pot, Temps[t], f.Product);
+                    bool same = Change(f.Pot).Zip(best, (a, b) => Math.Abs(a - b) <= 0.01).All(ok => ok);
+                    yield return 0;
+                    if (!same) break;
+                    if (side < 0) f.From = t;
+                    else f.To = t;
+                }
+            }
+        }
+
+        // 刚煮的这锅，每用掉一份原料，各样液体多了、少了多少
+        private double[] Change(List<Part> pot)
+        {
+            double[] change = result.Select(ul => (double)ul).ToArray();
+            foreach (Part p in pot) change[p.Liquid] -= p.Ul;
+            double used = pot.Sum(p => Math.Max(0.0, -change[p.Liquid]));
+            return used > 0.0 ? change.Select(c => c / used).ToArray() : change;
+        }
+
         // 调各样原料的量，直到出得最多、垫着的最少
         private IEnumerable<int> Tune(Find f)
         {
@@ -417,7 +510,7 @@ namespace HypertechFluidSplitter
             yield return 0;
             for (int t = 0; t < Temps.Length; t++)
             {
-                if (!f.Works[t] || t == f.Temp) continue;
+                if (!f.Use[t] || t == f.Temp) continue;
                 Boil(f.Pot, Temps[t], f.Product);
                 yield return 0;
                 if (!Score(f, f.Pot, out double y, out double s) || !Better(y, s, yield, spare)) continue;
@@ -497,24 +590,35 @@ namespace HypertechFluidSplitter
 
             long[] parts = ToParts(used.Concat(made).Select(p => p.Value).ToArray());
             if (parts == null) return null;
-            return RecipeBook.Create(
+            SplitterRecipes.Recipe r = RecipeBook.Create(
                 used.Select((p, k) => new KeyValuePair<string, long>(p.Key, parts[k])).ToList(), catalyst,
                 made.Select((p, k) => new KeyValuePair<string, long>(p.Key, parts[used.Count + k])).ToList());
+
+            // 一直到头都对的，那一边不写
+            if (f.From > 0) r.TempFrom = (int)Temps[f.From];
+            if (f.To < Temps.Length - 1) r.TempTo = (int)Temps[f.To];
+            return r;
         }
 
-        // 化成最小的整数比；游戏里每次反应按微升取整，差一点点算对上
+        // 化成最小的整数比。先按微升取整的误差严格凑，凑不出来再一步步放宽
         internal static long[] ToParts(long[] amounts)
         {
             double least = amounts.Min();
             if (least <= 0.0) return null;
-            for (int m = 1; m <= 40; m++)
+            return Fit(100, (v, m, amount) => v * (0.001 + ROUND_UL / amount + ROUND_UL / least))
+                ?? Fit(100, (v, m, amount) => v * 0.005)
+                ?? Fit(40, (v, m, amount) => (m < 20 ? 0.03 : 0.0) * Math.Max(1.0, v) + 0.02);
+
+            long[] Fit(int most, Func<double, int, double, double> slack)
             {
-                double[] scaled = amounts.Select(a => a * m / least).ToArray();
-                double slack = m < 20 ? 0.03 : 0.0;
-                if (scaled.All(v => Math.Abs(v - Math.Round(v)) <= slack * Math.Max(1.0, v) + 0.02 && v < 1000.0))
-                    return scaled.Select(v => (long)Math.Round(v)).ToArray();
+                for (int m = 1; m <= most; m++)
+                {
+                    double[] scaled = amounts.Select(a => a * m / least).ToArray();
+                    if (scaled.Select((v, k) => v < 1000.0 && Math.Abs(v - Math.Round(v)) <= slack(v, m, amounts[k])).All(ok => ok))
+                        return scaled.Select(v => (long)Math.Round(v)).ToArray();
+                }
+                return null;
             }
-            return null;
         }
     }
 }
