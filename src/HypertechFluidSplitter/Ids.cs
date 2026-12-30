@@ -35,6 +35,7 @@ namespace HypertechFluidSplitter
         public const string DATA_RECIPE_STARS = "recipe_stars";
 
         // Gameplay constants (verified against user specification)
+        // 价格、耗电、溶剂消耗、出现概率是设置页的默认值，用的时候走 Settings
         public const long BASE_CAPACITY_UL = 1_000_000_000L;     // 1000 L
         public const long UPGRADE_STEP_UL = 200_000_000L;        // +200 L per hypertech_electronic
         public const long SOLVENT_BOTTLE_UNITS = 10_000_000L;    // 1000.0000 mL (1 unit = 0.0001 mL)

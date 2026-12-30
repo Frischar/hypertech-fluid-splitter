@@ -69,6 +69,7 @@ ui_btn_max,Max
 ui_export_limit_fmt,Max {0}
 ui_cost_fmt,{0} kJ + {1} solvent
 ui_cost_lossless_fmt,{0} kJ
+ui_cost_solvent_fmt,{0} solvent
 ui_mix_preset_fmt,Preset: {0}
 ui_mix_saved_fmt,My Mix {0}
 ui_mix_blank,Blank
@@ -92,6 +93,7 @@ ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,Solvent: {0}
 ui_solvent_lossless,Lossless: no solvent used
+ui_solvent_free,No solvent used
 ui_out_container_full,Full
 ui_synth_amount,Make
 ui_synth_keep,kept
@@ -135,3 +137,10 @@ debug_spawn_solvent,Spawn: Universal Solvent
 debug_spawn_lossless,Spawn: Lossless Droplet Separation Module
 debug_call_smuggler,Call: Hypertech Smuggler
 debug_spawn_kit,Spawn: Splitter Test Kit
+settings_price,Price % ({0}-{1})
+settings_price_tip,Splitter / solvent / lossless module\nOnly affects goods that appear later
+settings_power,Power per use kJ ({0}-{1})
+settings_solvent,Solvent use % ({0}-{1})
+settings_solvent_tip,100% = 1 mL per 100 mL
+settings_restock,Smuggler splitter chance % ({0}-{1})
+settings_restock_tip,The first one is guaranteed

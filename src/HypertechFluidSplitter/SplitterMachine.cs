@@ -96,7 +96,7 @@ namespace HypertechFluidSplitter
             item.name = Loc.T("universal_solvent_name");
             item.shortDescription = Loc.T("universal_solvent_desc");
             item.flavorText = "";
-            item.unitValue = Ids.SOLVENT_VALUE;
+            item.unitValue = Settings.Price(Ids.SOLVENT_VALUE);
             item.SetGameItemType(TypeHelper.CHEMICAL_SUPPLIES);
             item.EnableTag(Ids.TAG_SOLVENT);
             item.ModifyTag(Ids.TAG_SOLVENT_UNITS_LONG, s => s.Enable().SetLong(Ids.SOLVENT_BOTTLE_UNITS));
@@ -263,7 +263,7 @@ namespace HypertechFluidSplitter
             item.name = Loc.T("lossless_module_name");
             item.shortDescription = Loc.T("lossless_module_desc");
             item.flavorText = "";
-            item.unitValue = Ids.LOSSLESS_MODULE_VALUE;
+            item.unitValue = Settings.Price(Ids.LOSSLESS_MODULE_VALUE);
             item.SetGameItemType(TypeHelper.MATERIAL);
             item.EnableTag(Ids.TAG_LOSSLESS_MODULE);
             AudioHelper.InitModule(item);
@@ -997,7 +997,7 @@ namespace HypertechFluidSplitter
                 else if (amount <= 0L)
                     outStatusText.Set("", ColInfo);
                 else if (!hasPower)
-                    outStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                    outStatusText.Set(Loc.T("status_no_power", Settings.PowerCost), ColError);
                 else
                 {
                     outStatusText.Set(DescribeCost(t, amount), ColReady);
@@ -1025,7 +1025,7 @@ namespace HypertechFluidSplitter
                 else if (dAmount <= 0L)
                     destroyStatusText.Set("", ColInfo);
                 else if (!hasPower)
-                    destroyStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                    destroyStatusText.Set(Loc.T("status_no_power", Settings.PowerCost), ColError);
                 else
                 {
                     destroyStatusText.Set(DescribeCost(t, dAmount), ColReady);
@@ -1090,7 +1090,7 @@ namespace HypertechFluidSplitter
                 if (!check.Ok)
                     mixStatusText.Set(check.Message, check.IsHint ? ColInfo : ColError);
                 else if (!hasPower)
-                    mixStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                    mixStatusText.Set(Loc.T("status_no_power", Settings.PowerCost), ColError);
                 else
                     mixStatusText.Set(DescribeCost(t, mix.TotalUl), ColReady);
 
@@ -1128,7 +1128,7 @@ namespace HypertechFluidSplitter
                 GameItem inItem = inSlot.childItem;
                 GameItem outItem = outSlot.childItem;
                 GameItem batItem = batterySlot.childItem;
-                bool hasPower = batItem != null && PowerHelper.CanDrawPowerSource(batItem, Ids.POWER_COST);
+                bool hasPower = HasPower(batItem);
                 bool lossless = SplitterTank.IsLosslessFast(machine);
 
                 int inVol = IsLiquidContainer(inItem) ? WaterHelper.GetTotalVolume(inItem) : -1;
@@ -1145,7 +1145,9 @@ namespace HypertechFluidSplitter
                     outItem == null ? "0" : RuntimeHelpers.GetHashCode(outItem).ToString(), "|",
                     mixRev.ToString(), "|",
                     hasPower ? "1" : "0",
-                    lossless ? "L" : "");
+                    lossless ? "L" : "", "|",
+                    Settings.PowerCost.ToString(), "|",
+                    Settings.SolventPercent.ToString());
 
                 if (!force && string.Equals(sig, lastStateSig, StringComparison.Ordinal))
                     return;
@@ -1199,9 +1201,12 @@ namespace HypertechFluidSplitter
 
                 // 4) Solvent reserve bar
                 string solvStr = SplitterTank.FormatSolventMl(t.SolventUnits, alwaysFourDecimals: false);
-                solventLabel.Set(lossless ? Loc.T("ui_solvent_lossless") : Loc.T("ui_solvent_fmt", solvStr),
-                    lossless ? ColReady : ColInfo);
-                float barFill = lossless ? 1f : t.SolventUnits <= 0L
+                solventLabel.Set(
+                    lossless ? Loc.T("ui_solvent_lossless")
+                    : t.NoSolventNeeded ? Loc.T("ui_solvent_free")
+                    : Loc.T("ui_solvent_fmt", solvStr),
+                    t.NoSolventNeeded ? ColReady : ColInfo);
+                float barFill = t.NoSolventNeeded ? 1f : t.SolventUnits <= 0L
                     ? 0f
                     : Mathf.Clamp01((float)((double)t.SolventUnits / (double)Ids.SOLVENT_BOTTLE_UNITS));
                 if (Mathf.Abs(barFill - lastSolventFill) > 0.0005f)
@@ -1255,7 +1260,7 @@ namespace HypertechFluidSplitter
                 }
                 else if (!hasPower)
                 {
-                    recipeStatusText.Set(Loc.T("status_no_power", Ids.POWER_COST), ColError);
+                    recipeStatusText.Set(Loc.T("status_no_power", Settings.PowerCost), ColError);
                 }
                 else if (ev.LowCatalystRatio)
                 {
@@ -1317,13 +1322,13 @@ namespace HypertechFluidSplitter
             machine.name = Loc.T("hypertech_fluid_splitter_name");
             machine.shortDescription = Loc.T("hypertech_fluid_splitter_desc");
             machine.flavorText = "";
-            machine.unitValue = Ids.SPLITTER_VALUE;
+            machine.unitValue = Settings.Price(Ids.SPLITTER_VALUE);
             machine.SetGameItemType(TypeHelper.MACHINE);
             machine.EnableTag(ContainerHelper.CONTAINER_TAG);
             machine.EnableTag("manufacture");
             machine.EnableTag(Ids.TAG_SPLITTER);
             MachineHelper.SetupBatterySlot(batterySlot, machine);
-            MachineryHelper.InitMachinery(machine, Ids.POWER_COST);
+            MachineryHelper.InitMachinery(machine, Settings.PowerCost);
             AudioHelper.InitMetalMachine(machine);
 
             machine.ModifyTag(Ids.TAG_LAYERS_STR, s => s.Enable().SetString(""));
@@ -1394,7 +1399,7 @@ namespace HypertechFluidSplitter
         private static bool TryDestroyBottom(
             GameItem machine, GameSlotInventory batterySlot, string expectLiquidId, long requestedUl)
         {
-            if (machine == null || batterySlot?.childItem == null) return false;
+            if (machine == null || batterySlot == null) return false;
 
             SplitterTank tank = SplitterTank.LoadFrom(machine);
             if (tank.Layers.Count == 0 || !tank.HasSolventBudget) return false;
@@ -1406,8 +1411,7 @@ namespace HypertechFluidSplitter
             long solventCost = tank.SolventCostFor(destroyUl);
             if (solventCost > tank.SolventUnits) return false;
 
-            if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
-            if (!PowerHelper.DrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+            if (!DrawPower(batterySlot.childItem)) return false;
 
             tank.DeductSolvent(solventCost);
             tank.DrainBottom(destroyUl);
@@ -1453,15 +1457,40 @@ namespace HypertechFluidSplitter
         // 预览行窄，把「120 mL」压成「120mL」
         private static string CompactVolume(long ul) => SplitterTank.FormatVolume(ul).Replace(" ", "");
 
-        private static string DescribeCost(SplitterTank tank, long rawUl) =>
-            tank.Lossless
-                ? Loc.T("ui_cost_lossless_fmt", Ids.POWER_COST)
-                : Loc.T("ui_cost_fmt", Ids.POWER_COST, SplitterTank.FormatSolventMl(tank.SolventCostFor(rawUl)));
+        private static string DescribeCost(SplitterTank tank, long rawUl)
+        {
+            int kj = Settings.PowerCost;
+            if (tank.NoSolventNeeded) return kj > 0 ? Loc.T("ui_cost_lossless_fmt", kj) : "";
+            string solvent = SplitterTank.FormatSolventMl(tank.SolventCostFor(rawUl));
+            return kj > 0 ? Loc.T("ui_cost_fmt", kj, solvent) : Loc.T("ui_cost_solvent_fmt", solvent);
+        }
+
+        // 耗电调成 0 时不用装电池
+        private static bool HasPower(GameItem battery) =>
+            Settings.PowerCost <= 0 || (battery != null && PowerHelper.CanDrawPowerSource(battery, Settings.PowerCost));
+
+        private static bool DrawPower(GameItem battery) =>
+            HasPower(battery) && (Settings.PowerCost <= 0 || PowerHelper.DrawPowerSource(battery, Settings.PowerCost));
+
+        // 电池和电流转换器按机器身上记的耗电来提示够不够，改了设置要跟着改
+        private static void SyncPowerCost(GameItem machine)
+        {
+            int kj = Settings.PowerCost;
+            if (machine.GetTagReadonly(MachineryHelper.MACHINERY_DRAWN_POWER_BASE).GetInt() == kj) return;
+            machine.ModifyTag(MachineryHelper.MACHINERY_DRAWN_POWER_BASE, s => s.Enable().SetInt(kj), skipValidate: true);
+            machine.ModifyTag(MachineryHelper.MACHINERY_DRAWN_POWER, s => s.Enable().SetInt(kj), skipValidate: true);
+        }
+
+        public static void OnConfigApplied(string modId)
+        {
+            // 在主菜单里也能改设置，那时还没有店铺
+            if (modId == Ids.MOD && EmporiumEntry.Instance != null) RefreshSavedItems();
+        }
 
         private static bool TryExportBottom(
             GameItem machine, GameSlotInventory batterySlot, GameSlotInventory outSlot, long requestedUl)
         {
-            if (machine == null || batterySlot?.childItem == null || !IsLiquidContainer(outSlot?.childItem)) return false;
+            if (machine == null || batterySlot == null || !IsLiquidContainer(outSlot?.childItem)) return false;
             GameItem outContainer = outSlot.childItem;
 
             SplitterTank tank = SplitterTank.LoadFrom(machine);
@@ -1474,8 +1503,7 @@ namespace HypertechFluidSplitter
             long solventCost = tank.SolventCostFor(exportUl);
             if (solventCost > tank.SolventUnits) return false;
 
-            if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
-            if (!PowerHelper.DrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+            if (!DrawPower(batterySlot.childItem)) return false;
 
             tank.DeductSolvent(solventCost);
             long drained = tank.DrainBottom(exportUl);
@@ -1555,15 +1583,14 @@ namespace HypertechFluidSplitter
         private static bool TryPourMix(
             GameItem machine, GameSlotInventory batterySlot, GameSlotInventory outSlot, MixRecipe mix)
         {
-            if (machine == null || mix == null || batterySlot?.childItem == null || !IsLiquidContainer(outSlot?.childItem)) return false;
+            if (machine == null || mix == null || batterySlot == null || !IsLiquidContainer(outSlot?.childItem)) return false;
             GameItem container = outSlot.childItem;
 
             SplitterTank tank = SplitterTank.LoadFrom(machine);
             long[] amounts = mix.ComputeAmounts();
             if (!CheckMix(tank, mix, amounts, true, WaterHelper.GetFreeCapacity(container)).Ok) return false;
 
-            if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
-            if (!PowerHelper.DrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+            if (!DrawPower(batterySlot.childItem)) return false;
 
             tank.DeductSolvent(tank.SolventCostFor(mix.TotalUl));
             var ids = new string[amounts.Length];
@@ -1627,7 +1654,7 @@ namespace HypertechFluidSplitter
         // wantOutUl：想要的主产物量，long.MaxValue 表示按上限做
         private static bool TrySynthesize(GameItem machine, GameSlotInventory batterySlot, long wantOutUl)
         {
-            if (machine == null || batterySlot?.childItem == null) return false;
+            if (machine == null || batterySlot == null) return false;
             SplitterTank tank = SplitterTank.LoadFrom(machine);
             SplitterRecipes.Recipe r = SplitterRecipes.FindById(tank.SelectedRecipeId);
             if (r == null) return false;
@@ -1635,8 +1662,7 @@ namespace HypertechFluidSplitter
             SplitterRecipes.EvalResult preview = SplitterRecipes.Evaluate(tank, r, wantOutUl);
             if (!preview.CanRun) return false;
 
-            if (!PowerHelper.CanDrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
-            if (!PowerHelper.DrawPowerSource(batterySlot.childItem, Ids.POWER_COST)) return false;
+            if (!DrawPower(batterySlot.childItem)) return false;
 
             if (!SplitterRecipes.Execute(tank, r, wantOutUl, out _)) return false;
             tank.SaveTo(machine);
@@ -1676,8 +1702,8 @@ namespace HypertechFluidSplitter
                 ignoreEmpty: true, RenderHandler.ColorPalette.LightCyan);
 
             builder.AddLine(
-                t.Lossless
-                    ? Loc.T("tip_splitter_lossless")
+                t.Lossless ? Loc.T("tip_splitter_lossless")
+                    : t.NoSolventNeeded ? Loc.T("ui_solvent_free")
                     : Loc.T("tip_splitter_solvent", SplitterTank.FormatSolventMl(t.SolventUnits, alwaysFourDecimals: false)),
                 ignoreEmpty: true,
                 t.HasSolventBudget ? RenderHandler.ColorPalette.LightGreen : RenderHandler.ColorPalette.LightOrange);
@@ -2039,6 +2065,7 @@ namespace HypertechFluidSplitter
                     item.flavorText = "";
                     SplitterTank t = SplitterTank.LoadFrom(item);
                     item.ModifyTag(Ids.TAG_STORED_UL_LONG, s => s.Enable().SetLong(t.TotalStoredUl), skipValidate: true);
+                    SyncPowerCost(item);
                     item.SyncModifiedState();
                     NotifySplitterChanged(item);
                 }

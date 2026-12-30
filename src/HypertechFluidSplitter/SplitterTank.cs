@@ -48,11 +48,11 @@ namespace HypertechFluidSplitter
         public long FreeCapacityUl => Math.Max(0L, CapacityUl - TotalStoredUl);
 
         // 100 mL raw (100,000 uL) -> 1 mL solvent (10,000 units of 0.0001 mL) => exact ratio: 10 uL raw = 1 unit.
-        // Rounded half-up to nearest 0.0001 mL.
+        // Rounded half-up to nearest 0.0001 mL. 设置里的溶剂消耗百分比在这里乘上，100% 时和原来一样。
         public static long CalcSolventUnits(long rawUl)
         {
             if (rawUl <= 0L) return 0L;
-            return (rawUl + 5L) / 10L;
+            return (rawUl * Settings.SolventPercent + 500L) / 1000L;
         }
 
         // Exact raw uL budget affordable by current solvent units.
@@ -60,17 +60,20 @@ namespace HypertechFluidSplitter
         public static long MaxRawUlForSolvent(long solventUnits)
         {
             if (solventUnits <= 0L) return 0L;
-            if (solventUnits > long.MaxValue / 10L) return long.MaxValue;
-            return solventUnits * 10L;
+            if (solventUnits > long.MaxValue / 16000L) return long.MaxValue / 16L;
+            return solventUnits * 1000L / Math.Max(1, Settings.SolventPercent);
         }
 
-        // 以下三项考虑无损模组：装上后溶剂费用恒为 0、可处理量不受溶剂限制。
+        // 装了无损模组，或者设置里把溶剂消耗调成了 0
+        public bool NoSolventNeeded => Lossless || Settings.SolventPercent <= 0;
+
+        // 以下三项考虑不耗溶剂的情况：溶剂费用恒为 0、可处理量不受溶剂限制。
         // 上限取 long.MaxValue / 16，给配方里的乘 4 运算留足余量，避免溢出。
-        public bool HasSolventBudget => Lossless || SolventUnits > 0L;
+        public bool HasSolventBudget => NoSolventNeeded || SolventUnits > 0L;
 
-        public long SolventCostFor(long rawUl) => Lossless ? 0L : CalcSolventUnits(rawUl);
+        public long SolventCostFor(long rawUl) => NoSolventNeeded ? 0L : CalcSolventUnits(rawUl);
 
-        public long MaxRawUlBySolvent() => Lossless ? long.MaxValue / 16L : MaxRawUlForSolvent(SolventUnits);
+        public long MaxRawUlBySolvent() => NoSolventNeeded ? long.MaxValue / 16L : MaxRawUlForSolvent(SolventUnits);
 
         public long GetAmountUl(string liquidId)
         {

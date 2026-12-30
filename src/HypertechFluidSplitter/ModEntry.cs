@@ -17,7 +17,9 @@ namespace HypertechFluidSplitter
 
         public void OnEnable()
         {
+            Settings.Register();
             ModHook.OnModItemDirectoryInit += SplitterMachine.RegisterItems;
+            ModHook.OnModConfigApplied += SplitterMachine.OnConfigApplied;
             ModHook.OnGameLoadedLate += OnGameLoadedLate;
             ModHook.OnCreateTooltipLate += SplitterMachine.OnTooltip;
             ModHook.OnModAssetsLoaded += OnAssetsLoaded;
@@ -28,6 +30,7 @@ namespace HypertechFluidSplitter
         public void OnDisable()
         {
             ModHook.OnModItemDirectoryInit -= SplitterMachine.RegisterItems;
+            ModHook.OnModConfigApplied -= SplitterMachine.OnConfigApplied;
             ModHook.OnGameLoadedLate -= OnGameLoadedLate;
             ModHook.OnCreateTooltipLate -= SplitterMachine.OnTooltip;
             ModHook.OnModAssetsLoaded -= OnAssetsLoaded;

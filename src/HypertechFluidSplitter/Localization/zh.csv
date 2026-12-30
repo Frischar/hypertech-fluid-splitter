@@ -69,6 +69,7 @@ ui_btn_max,最大
 ui_export_limit_fmt,最多 {0}
 ui_cost_fmt,耗电 {0} kJ，溶剂 {1}
 ui_cost_lossless_fmt,耗电 {0} kJ
+ui_cost_solvent_fmt,溶剂 {0}
 ui_mix_preset_fmt,预设：{0}
 ui_mix_saved_fmt,我的配方 {0}
 ui_mix_blank,空白配方
@@ -92,6 +93,7 @@ ui_inspect_bottom_fmt,{0} {1}
 ui_inspect_hover_fmt,#{0} {1} {2}
 ui_solvent_fmt,万能溶剂：{0}
 ui_solvent_lossless,无损分离：不耗溶剂
+ui_solvent_free,不耗溶剂
 ui_out_container_full,容器已满
 ui_synth_amount,产量
 ui_synth_keep,不消耗
@@ -135,3 +137,10 @@ debug_spawn_solvent,生成：万能溶剂
 debug_spawn_lossless,生成：无损液滴分离模组
 debug_call_smuggler,召唤：超科技走私贩
 debug_spawn_kit,生成：分流器测试套装
+settings_price,价格 %（{0}-{1}）
+settings_price_tip,分流器、万能溶剂和无损模组\n只影响之后新出现的货
+settings_power,每次操作耗电 kJ（{0}-{1}）
+settings_solvent,溶剂消耗 %（{0}-{1}）
+settings_solvent_tip,100% 即每 100 mL\n耗 1 mL
+settings_restock,走私贩带分流器的概率 %（{0}-{1}）
+settings_restock_tip,第一台必出\n之后按这个概率

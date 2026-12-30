@@ -107,7 +107,7 @@ namespace HypertechFluidSplitter
     }
 
     // 在原版 5 件随机货物之前先摆上模组货物，保证 18x4 的柜台放得下：
-    // 分流器（4x4，首次必出，之后 SPLITTER_RESTOCK_CHANCE%）、万能溶剂（2x3）、无损模组（2x2）。
+    // 分流器（4x4，首次必出，之后按设置里的概率）、万能溶剂（2x3）、无损模组（2x2）。
     [HarmonyPatch(typeof(StoreClientListSupplier), nameof(StoreClientListSupplier.CreateHypertechSmuggler))]
     public static class PatchHypertechSmugglerStock
     {
@@ -136,7 +136,7 @@ namespace HypertechFluidSplitter
         private static void OfferSplitter()
         {
             bool firstDone = ModHelper.GetModDataBool(Ids.MOD, Ids.DATA_FIRST_SPLITTER_DONE);
-            if (firstDone && !RNG.Roll(Ids.SPLITTER_RESTOCK_CHANCE)) return;
+            if (firstDone && !RNG.Roll(Settings.RestockChance)) return;
             if (PlayerStore.Instance.TryAddDirectSellingItemToTable(Ids.SPLITTER) && !firstDone)
                 ModHelper.SetModDataBool(Ids.MOD, Ids.DATA_FIRST_SPLITTER_DONE, true);
         }
